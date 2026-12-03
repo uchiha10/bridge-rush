@@ -12,7 +12,8 @@ orde e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
 **https://uchiha10.github.io/bridge-rush/**
 
-Servito da GitHub Pages: apri il link e tocca "Tocca per iniziare".
+Servito da GitHub Pages, che pubblica la cartella [`docs/`](docs). Apri il link e tocca
+"Tocca per iniziare".
 
 ## Avviarlo in locale
 
@@ -22,20 +23,25 @@ Serve [Bun](https://bun.sh). Nella cartella del progetto:
 bun server.js
 ```
 
-Poi apri <http://127.0.0.1:5189>. Non serve installare nulla: Three.js è già in `vendor/`.
+Poi apri <http://127.0.0.1:5189>. Il server serve `docs/`, la stessa cartella pubblicata
+su GitHub Pages. Non serve installare nulla: Three.js è già in `docs/vendor/`.
 
-Il gioco è interamente statico (ES modules), quindi va bene qualsiasi server statico:
-`server.js` esiste solo per comodità, perché i moduli non funzionano aprendo `index.html`
-con `file://`.
+Il gioco è interamente statico (ES modules), quindi va bene qualsiasi server statico
+puntato su `docs/`: `server.js` esiste solo per comodità, perché i moduli non funzionano
+aprendo `index.html` con `file://`.
 
 ## Struttura
 
+Il sito pubblicato vive interamente in `docs/` (sorgente di GitHub Pages); la radice del
+repo resta libera per script e build future.
+
 | Percorso | Contenuto |
 | --- | --- |
-| `index.html`, `styles.css` | Pagina e interfaccia (HUD, menu, vittoria, game over) |
-| `src/main.js` | Bootstrap del gioco |
-| `src/game.js`, `src/level.js`, `src/world.js` | Loop, livelli, ponte e ambiente |
-| `src/crowd.js`, `src/projectiles.js`, `src/enemies.js` | Folla, proiettili, orde |
-| `src/boss.js` | Boss a fasi, core, telegrafi delle corsie |
-| `src/panels.js`, `src/barrels.js`, `src/effects.js` | Pannelli matematici, barili, particelle |
-| `src/config.js`, `src/balance.js` | Parametri di gioco e bilanciamento |
+| `docs/index.html`, `docs/styles.css` | Pagina e interfaccia (HUD, menu, vittoria, game over) |
+| `docs/src/main.js` | Bootstrap del gioco |
+| `docs/src/game.js`, `docs/src/level.js`, `docs/src/world.js` | Loop, livelli, ponte e ambiente |
+| `docs/src/crowd.js`, `docs/src/projectiles.js`, `docs/src/enemies.js` | Folla, proiettili, orde |
+| `docs/src/boss.js` | Boss a fasi, core, telegrafi delle corsie |
+| `docs/src/panels.js`, `docs/src/barrels.js`, `docs/src/effects.js` | Pannelli matematici, barili, particelle |
+| `docs/src/config.js`, `docs/src/balance.js` | Parametri di gioco e bilanciamento |
+| `server.js` | Server statico locale su `docs/` |

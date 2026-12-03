@@ -2,10 +2,11 @@
  * server.js — Server statico minimo per aprire il prototipo in locale.
  * Avvio:  bun server.js   →   http://127.0.0.1:5189
  *
+ * Serve la cartella docs/, la stessa che GitHub Pages pubblica.
  * Non serve per il gioco: qualsiasi server statico va bene (ES modules
  * non funzionano con file://, quindi serve HTTP).
  */
-const ROOT = import.meta.dir;
+const ROOT = `${import.meta.dir}/docs`;
 // Nota: alcune shell esportano PORT=0, quindi usiamo una variabile dedicata.
 const PORT = Number(process.env.BRIDGE_PORT || 5189);
 
