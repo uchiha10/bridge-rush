@@ -1,0 +1,496 @@
+/**
+ * boss.js — Boss gigante a fine ponte.
+ *
+ * - Tre fasi in base agli HP: cambiano colore, frequenza e numero di corsie.
+ * - Slam telegrafato: una o due corsie si accendono, poi colpiscono la folla
+ *   con un danno percentuale. La corsia libera è sempre una.
+ * - Dopo ogni slam il core si espone per pochi secondi: è un bersaglio
+ *   separato e più piccolo, e i colpi che lo centrano fanno danno ×3.
+ */
+import * as THREE from '../vendor/three.module.js';
+import { CONFIG } from './config.js';
+import { LabelSprite } from './utils.js';
+
+export class Boss {
+  constructor(parent, { z, hp, effects, onDamage, onDefeated }) {
+    this.z = z;
+    this.maxHp = hp;
+    this.hp = hp;
+    this.alive = true;
+    this.hitFlash = 0;
+    this.deathTime = 0;
+    this.effects = effects;
+    this.onDamage = onDamage;
+    this.onDefeated = onDefeated;
+
+    this.phase = 1;
+    this.attack = null;
+    this.attackPattern = 0;
+    this.attackCooldown = CONFIG.boss.firstAttackDelay;
+    this.wasActive = false;
+    this.weakPointOpen = false;
+    this.weakPointTimer = 0;
+
+    this.group = new THREE.Group();
+    this.group.position.set(0, 0, z);
+    parent.add(this.group);
+
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 });
+    const darkMaterial = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.6 });
+    const hornMaterial = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.45 });
+    const eyeMaterial = new THREE.MeshStandardMaterial({
+      color: '#fff7b0',
+      emissive: '#facc15',
+      emissiveIntensity: 2,
+      roughness: 0.3,
+    });
+
+    this.bodyMaterial = bodyMaterial;
+    this.eyeMaterial = eyeMaterial;
+
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.45, 2.2, 8, 18), bodyMaterial);
+    body.position.y = 2.55;
+
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 16), darkMaterial);
+    belly.scale.set(1, 0.86, 0.92);
+    belly.position.set(0, 2.6, -0.18);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 16), bodyMaterial);
+    head.position.y = 5.15;
+
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.34, 0.6), darkMaterial);
+    jaw.position.set(0, 4.7, -0.85);
+
+    this.group.add(body, belly, head, jaw);
+
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), eyeMaterial);
+      eye.position.set(side * 0.4, 5.28, -0.96);
+      this.group.add(eye);
+
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.2, 8), hornMaterial);
+      horn.position.set(side * 0.72, 6.05, -0.1);
+      horn.rotation.z = side * -0.38;
+      this.group.add(horn);
+
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 12), darkMaterial);
+      shoulder.position.set(side * 1.55, 4.0, 0);
+      this.group.add(shoulder);
+
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.5, 4, 12), bodyMaterial);
+      arm.position.set(side * 2.15, 2.75, 0);
+      arm.rotation.z = side * 0.3;
+      this.group.add(arm);
+
+      if (side < 0) this.armLeft = arm;
+      else this.armRight = arm;
+
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.85, 4, 12), darkMaterial);
+      leg.position.set(side * 0.78, 0.72, 0);
+      this.group.add(leg);
+    }
+
+    this.createLaneTelegraphs(parent);
+    this.createCore();
+
+    this.label = new LabelSprite({ height: 1.0, background: 'rgba(127, 29, 29, 0.94)' });
+    this.label.setText(String(this.hp));
+    this.label.position.y = 7.7;
+    this.group.add(this.label);
+
+    this.phaseLabel = new LabelSprite({
+      height: 0.6,
+      background: 'rgba(127, 29, 29, 0.94)',
+    });
+    this.phaseLabel.position.y = 8.9;
+    this.group.add(this.phaseLabel);
+
+    this.setPhase(1, false);
+
+    this.target = {
+      x: 0,
+      z,
+      radius: CONFIG.boss.radius,
+      // Diventa colpibile solo quando la folla entra nell'arena (vedi Level).
+      active: false,
+      hit: (damage) => this.hit(damage),
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Costruzione                                                         */
+  /* ------------------------------------------------------------------ */
+
+  /** Decal rossi a terra: uno per corsia, aggiunti al livello (non al boss). */
+  createLaneTelegraphs(parent) {
+    const { laneCenters, laneWidth, laneDepth } = CONFIG.boss;
+    const laneZ = this.z - 8.0;
+
+    this.laneMeshes = {};
+    this.laneEdges = {};
+    for (const [name, x] of Object.entries(laneCenters)) {
+      // Rosso più scuro del bordo: sull'impalcato chiaro la tinta risalta
+      // anche quando l'opacità scende nel punto basso del battito.
+      const material = new THREE.MeshBasicMaterial({
+        color: '#dc2626',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(laneWidth - 0.12, laneDepth),
+        material
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, 0.055, laneZ);
+      mesh.renderOrder = 3;
+      mesh.visible = false;
+      parent.add(mesh);
+      this.laneMeshes[name] = mesh;
+
+      // Bordi luminosi: il solo decal rosso al 15-20% si perde sul ponte
+      // chiaro, soprattutto con la folla che ci passa sopra. I due fili
+      // laterali rendono la corsia leggibile anche mentre ci si sposta.
+      const edges = [];
+      for (const side of [-1, 1]) {
+        const edgeMaterial = new THREE.MeshBasicMaterial({
+          color: '#dc2626',
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+
+        const edge = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.26, laneDepth),
+          edgeMaterial
+        );
+        edge.rotation.x = -Math.PI / 2;
+        edge.position.set(x + side * (laneWidth / 2 - 0.13), 0.06, laneZ);
+        edge.renderOrder = 4;
+        edge.visible = false;
+        parent.add(edge);
+        edges.push(edge);
+      }
+      this.laneEdges[name] = edges;
+    }
+  }
+
+  /** Mostra/nasconde una corsia (riempimento + bordi). */
+  setLaneVisible(name, visible) {
+    this.laneMeshes[name].visible = visible;
+    for (const edge of this.laneEdges[name]) edge.visible = visible;
+  }
+
+  /** Opacità di riempimento e bordi: i bordi restano più accesi del decal. */
+  setLaneGlow(name, fillOpacity, edgeOpacity) {
+    this.laneMeshes[name].material.opacity = fillOpacity;
+    for (const edge of this.laneEdges[name]) edge.material.opacity = edgeOpacity;
+  }
+
+  /** Core sul petto, sempre visibile ma luminoso solo quando è esposto. */
+  createCore() {
+    this.coreMaterial = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#fbbf24',
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.1,
+    });
+
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 16), this.coreMaterial);
+    this.core.position.set(0, 3.05, -1.48);
+    this.group.add(this.core);
+
+    this.coreRingMaterial = new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    this.coreRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.72, 0.06, 8, 24),
+      this.coreRingMaterial
+    );
+    this.coreRing.position.copy(this.core.position);
+    this.group.add(this.coreRing);
+
+    // Bersaglio separato: i proiettili lo controllano prima del corpo.
+    this.coreTarget = {
+      x: 0,
+      z: this.z - 1.4,
+      radius: 0.85,
+      active: false,
+      hit: (damage) => this.hitCore(damage),
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Danno e fasi                                                        */
+  /* ------------------------------------------------------------------ */
+
+  get phaseConfig() {
+    return CONFIG.boss.phases[this.phase - 1];
+  }
+
+  hit(damage) {
+    if (!this.alive) return;
+
+    this.hp = Math.max(0, this.hp - damage);
+    this.hitFlash = 0.07;
+    this.label.setText(String(Math.ceil(this.hp)));
+    this.onDamage?.(this.hp, this.maxHp);
+
+    if (this.hp <= 0) {
+      this.die();
+      return;
+    }
+
+    const ratio = this.hp / this.maxHp;
+    const [phase2, phase3] = CONFIG.boss.phaseThresholds;
+    const nextPhase = ratio > phase2 ? 1 : ratio > phase3 ? 2 : 3;
+    if (nextPhase !== this.phase) this.setPhase(nextPhase);
+  }
+
+  /** Un colpo che centra il core aperto vale il moltiplicatore. */
+  hitCore(damage) {
+    if (!this.alive || !this.weakPointOpen) return;
+    this.hit(Math.round(damage * CONFIG.boss.weakPointMultiplier));
+  }
+
+  setPhase(phase, announce = true) {
+    const changed = phase !== this.phase;
+    this.phase = phase;
+    const config = this.phaseConfig;
+
+    this.bodyMaterial.color.set(config.color);
+    this.bodyMaterial.emissive.set(config.color);
+    this.bodyMaterial.emissiveIntensity = config.glow;
+    this.eyeMaterial.emissiveIntensity = 2 + phase * 0.6;
+    this.phaseLabel.setText(config.name);
+
+    if (!changed) return;
+
+    this.attackPattern = 0;
+    if (!this.attack) {
+      this.attackCooldown = Math.min(this.attackCooldown, config.attackInterval);
+    }
+
+    if (announce) {
+      this.effects.ring(0, this.z, config.color);
+      this.effects.popup(config.name, 0, 7.2, this.z, {
+        background: 'rgba(127, 29, 29, 0.95)',
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Punto debole                                                        */
+  /* ------------------------------------------------------------------ */
+
+  openWeakPoint() {
+    if (!this.alive) return;
+
+    this.weakPointOpen = true;
+    this.weakPointTimer = CONFIG.boss.weakPointDuration;
+    this.coreTarget.active = true;
+    this.coreMaterial.color.set('#fde68a');
+    this.coreMaterial.emissiveIntensity = 3.2;
+    this.coreRingMaterial.opacity = 0.95;
+    this.core.scale.setScalar(1.25);
+
+    this.effects.popup('PUNTO DEBOLE', 0, 4.4, this.z - 1.5, {
+      background: 'rgba(217, 119, 6, 0.95)',
+    });
+  }
+
+  closeWeakPoint() {
+    this.weakPointOpen = false;
+    this.weakPointTimer = 0;
+    this.coreTarget.active = false;
+    this.coreMaterial.color.set('#f59e0b');
+    this.coreMaterial.emissiveIntensity = 0.35;
+    this.coreRingMaterial.opacity = 0.3;
+    this.core.scale.setScalar(0.82);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Attacchi a corsia                                                   */
+  /* ------------------------------------------------------------------ */
+
+  startAttack() {
+    const config = this.phaseConfig;
+    const pattern = config.patterns[this.attackPattern % config.patterns.length];
+    this.attackPattern += 1;
+
+    this.attack = {
+      lanes: pattern.slice(),
+      phase: this.phase,
+      time: 0,
+      impact: false,
+    };
+
+    for (const name of Object.keys(this.laneMeshes)) {
+      const active = pattern.includes(name);
+      this.setLaneVisible(name, active);
+      this.setLaneGlow(name, active ? 0.26 : 0, active ? 0.85 : 0);
+    }
+  }
+
+  endAttack() {
+    this.attack = null;
+    this.hideLanes();
+  }
+
+  cancelAttack() {
+    this.attack = null;
+    this.hideLanes();
+    this.closeWeakPoint();
+  }
+
+  hideLanes() {
+    for (const name of Object.keys(this.laneMeshes)) {
+      this.setLaneGlow(name, 0, 0);
+      this.setLaneVisible(name, false);
+    }
+  }
+
+  resolveAttack(config, crowd, game) {
+    const laneHalf = CONFIG.boss.laneWidth / 2;
+    const hit = this.attack.lanes.some((name) => {
+      const laneX = CONFIG.boss.laneCenters[name];
+      return Math.abs(crowd.position.x - laneX) <= laneHalf;
+    });
+
+    for (const name of this.attack.lanes) {
+      this.effects.ring(CONFIG.boss.laneCenters[name], this.z - 8.0, '#ef4444');
+    }
+
+    if (!hit) return;
+
+    const amount = Math.max(
+      config.minDamage,
+      Math.round(crowd.count * config.damageFraction)
+    );
+    game.damageCrowd(
+      amount,
+      { x: crowd.position.x, z: crowd.position.z },
+      `-${amount}`
+    );
+  }
+
+  updateCombat(dt, elapsed, crowd, game) {
+    if (this.weakPointOpen) {
+      this.weakPointTimer -= dt;
+      const pulse = 1.18 + Math.sin(elapsed * 12) * 0.12;
+      this.core.scale.setScalar(pulse);
+      this.coreRing.rotation.z += dt * 2.5;
+      this.coreRing.scale.setScalar(1 + Math.sin(elapsed * 8) * 0.06);
+
+      if (this.weakPointTimer <= 0) this.closeWeakPoint();
+    } else {
+      this.core.scale.setScalar(0.82 + Math.sin(elapsed * 2) * 0.02);
+      this.coreRing.rotation.z += dt * 0.6;
+    }
+
+    if (this.attack) {
+      const attack = this.attack;
+      const config = CONFIG.boss.phases[attack.phase - 1];
+      attack.time += dt;
+
+      if (attack.time < config.telegraph) {
+        const beat = Math.sin(attack.time * 20);
+        const pulse = 0.34 + beat * 0.08;
+        const edgePulse = 0.85 + beat * 0.1;
+        for (const name of attack.lanes) {
+          this.setLaneGlow(name, pulse, edgePulse);
+        }
+      } else {
+        for (const name of attack.lanes) {
+          this.setLaneGlow(name, 0.58, 0.95);
+        }
+
+        if (!attack.impact) {
+          attack.impact = true;
+          this.resolveAttack(config, crowd, game);
+
+          // Se lo slam ha azzerato la folla, handleGameOver ha già annullato
+          // l'attacco: non riaprire il core e non continuare a usarlo.
+          if (this.attack !== attack || game.state !== 'playing') return;
+          this.openWeakPoint();
+        }
+
+        if (this.attack !== attack) return;
+        if (attack.time >= config.telegraph + CONFIG.boss.impactDuration) {
+          this.endAttack();
+          this.attackCooldown = this.phaseConfig.attackInterval;
+        }
+      }
+      return;
+    }
+
+    this.attackCooldown -= dt;
+    if (this.attackCooldown <= 0) this.startAttack();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Update                                                              */
+  /* ------------------------------------------------------------------ */
+
+  update(dt, elapsed, crowd, game) {
+    if (this.alive) {
+      this.group.position.y = Math.sin(elapsed * 1.5) * 0.14;
+      this.group.rotation.z = Math.sin(elapsed * 0.9) * 0.02;
+
+      this.hitFlash = Math.max(0, this.hitFlash - dt);
+      this.group.scale.set(
+        1 + this.hitFlash * 0.8,
+        1 - this.hitFlash * 1.2,
+        1 + this.hitFlash * 0.8
+      );
+
+      if (this.armLeft && this.armRight) {
+        let lift = 0;
+        if (this.attack) {
+          const config = CONFIG.boss.phases[this.attack.phase - 1];
+          const t = Math.min(1, this.attack.time / Math.max(0.001, config.telegraph));
+          lift = -Math.sin(t * Math.PI) * 1.1;
+        }
+        this.armLeft.rotation.x = Math.sin(elapsed * 1.6) * 0.15 + lift;
+        this.armRight.rotation.x = Math.sin(elapsed * 1.6 + Math.PI) * 0.15 + lift;
+      }
+
+      if (this.target.active && game?.state === 'playing') {
+        this.wasActive = true;
+        this.updateCombat(dt, elapsed, crowd, game);
+      } else if (this.wasActive) {
+        this.wasActive = false;
+        this.cancelAttack();
+      }
+      return;
+    }
+
+    // Caduta all'indietro
+    if (!this.group.visible) return;
+    this.deathTime = Math.min(1, this.deathTime + dt / 0.9);
+    const t = this.deathTime;
+    this.group.rotation.x = t * 1.35;
+    this.group.position.y = -t * 1.8;
+    this.group.scale.setScalar(1 + t * 0.08);
+
+    if (t >= 1) this.group.visible = false;
+  }
+
+  die() {
+    if (!this.alive) return;
+    this.alive = false;
+    this.target.active = false;
+    this.cancelAttack();
+    this.effects.ring(0, this.z, '#f87171');
+    this.onDefeated?.();
+  }
+}

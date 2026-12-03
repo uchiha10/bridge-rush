@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1626" />
+  <title>Bridge Rush — Crowd Runner 3D</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <!-- HUD di gioco: nascosto nel menu, visibile durante la partita -->
+    <div class="hud" id="hud">
+      <div class="hud-top">
+        <div class="pill level">Livello <span id="level-value">1</span></div>
+        <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
+      </div>
+
+      <div class="progress" aria-hidden="true">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+
+      <div class="boss" id="boss-panel">
+        <div class="boss-top"><span>Boss</span><span id="boss-hp">0 / 0</span></div>
+        <div class="boss-bar"><div id="boss-fill"></div></div>
+      </div>
+
+      <div class="boost" id="boost-chip">Fuoco rapido ×2</div>
+      <div class="hint" id="hint">Trascina per spostare la folla</div>
+    </div>
+
+    <!-- Schermate sovrapposte: menu, vittoria, game over -->
+    <div class="overlay active" id="overlay">
+      <section class="screen active menu" data-screen="menu">
+        <p class="eyebrow">Hyper-casual crowd runner</p>
+        <h1>BRIDGE<br />RUSH</h1>
+        <p class="tagline">Guida la folla lungo il ponte, moltiplica i soldati<br />e abbatti il boss finale.</p>
+        <button class="btn primary" id="btn-start" type="button">Tocca per iniziare</button>
+        <p class="footnote">Trascina con il dito o con il mouse</p>
+      </section>
+
+      <section class="screen" data-screen="victory">
+        <div class="card">
+          <p class="eyebrow" id="victory-eyebrow">Livello 1 completato</p>
+          <h2>Vittoria!</h2>
+          <div class="stats">
+            <div class="stat">
+              <div class="stat-value" id="victory-soldiers">0</div>
+              <div class="stat-label">Soldati vivi</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="victory-level">1</div>
+              <div class="stat-label">Livello</div>
+            </div>
+          </div>
+          <button class="btn primary" id="btn-next" type="button">Livello Successivo</button>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="defeat">
+        <div class="card">
+          <p class="eyebrow" id="defeat-eyebrow">Livello 1</p>
+          <h2>Game Over</h2>
+          <p class="tagline" id="defeat-note">La folla è stata annientata.</p>
+          <button class="btn" id="btn-retry" type="button">Riprova</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

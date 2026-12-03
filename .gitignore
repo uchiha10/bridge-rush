@@ -1,0 +1,4 @@
+.freebuff/
+.server.log
+.tmpbuild/
+node_modules/

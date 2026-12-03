@@ -1,0 +1,130 @@
+/**
+ * panels.js — Coppie di pannelli matematici affiancati.
+ *
+ * Blu  = operazione positiva (+25%, ×2, ...)
+ * Rosso = operazione negativa (-20%, ÷2, ...)
+ * Quando la folla attraversa la coppia, si applica UNA sola operazione
+ * (quella del lato in cui si trova il centro folla) e la coppia si spegne,
+ * così non si può attivare due volte.
+ */
+import * as THREE from '../vendor/three.module.js';
+import { LabelSprite } from './utils.js';
+
+/** Un'operazione è positiva se aumenta (o moltiplica) la folla. */
+function isPositive(op) {
+  return op.kind === 'add' || op.kind === 'addPercent' || op.kind === 'mul';
+}
+
+export function formatOperation(op) {
+  switch (op.kind) {
+    case 'add':
+      return `+${op.value}`;
+    case 'sub':
+      return `-${op.value}`;
+    case 'addPercent':
+      return `+${op.value}%`;
+    case 'subPercent':
+      return `-${op.value}%`;
+    case 'mul':
+      return `×${op.value}`;
+    case 'div':
+      return `÷${op.value}`;
+    default:
+      return '?';
+  }
+}
+
+export class PanelPair {
+  constructor(parent, { z, width, height, leftOp, rightOp }) {
+    this.z = z;
+    this.height = height;
+    this.active = true;
+    this.fade = 1;
+    this.leftOp = leftOp;
+    this.rightOp = rightOp;
+    this.fadeMaterials = [];
+
+    this.group = new THREE.Group();
+    this.group.position.z = z;
+    parent.add(this.group);
+
+    const panelWidth = width / 2 - 0.12;
+    // Il colore segue il segno dell'operazione, non il lato: il pannello
+    // positivo resta blu anche quando si trova a destra.
+    this.createPanel(-width / 4, panelWidth, leftOp, isPositive(leftOp));
+    this.createPanel(width / 4, panelWidth, rightOp, isPositive(rightOp));
+  }
+
+  createPanel(x, width, op, isGood) {
+    const color = isGood ? '#3b82f6' : '#ef4444';
+    const panelHeight = this.height;
+
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      transparent: true,
+      opacity: 0.34,
+      emissive: color,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+      metalness: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.fadeMaterials.push({ material, base: 0.34 });
+
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, panelHeight, 0.12), material);
+    mesh.position.set(x, panelHeight / 2, 0);
+    this.group.add(mesh);
+
+    // Cornice luminosa (alto, basso e bordo interno)
+    const edgeMaterial = new THREE.MeshStandardMaterial({
+      color: isGood ? '#bfdbfe' : '#fecaca',
+      transparent: true,
+      opacity: 0.9,
+      roughness: 0.4,
+    });
+    this.fadeMaterials.push({ material: edgeMaterial, base: 0.9 });
+
+    const top = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.2), edgeMaterial);
+    top.position.set(x, panelHeight - 0.04, 0);
+    this.group.add(top);
+
+    const bottom = top.clone();
+    bottom.position.y = 0.06;
+    this.group.add(bottom);
+
+    const innerEdge = new THREE.Mesh(new THREE.BoxGeometry(0.1, panelHeight, 0.2), edgeMaterial);
+    innerEdge.position.set(x + (x < 0 ? width / 2 : -width / 2), panelHeight / 2, 0);
+    this.group.add(innerEdge);
+
+    const label = new LabelSprite({
+      height: 0.88,
+      background: isGood ? 'rgba(37, 99, 235, 0.94)' : 'rgba(220, 38, 38, 0.94)',
+    });
+    label.setText(formatOperation(op));
+    label.position.set(x, panelHeight * 0.56, -0.24);
+    this.group.add(label);
+    this.fadeMaterials.push({ material: label.material, base: 1 });
+  }
+
+  /**
+   * Consuma la coppia: restituisce l'operazione del lato attraversato e avvia
+   * la dissolvenza di entrambi i pannelli. `null` se già usata.
+   */
+  consume(crowdX) {
+    if (!this.active) return null;
+    this.active = false;
+    return crowdX < 0 ? this.leftOp : this.rightOp;
+  }
+
+  update(dt) {
+    if (this.active || this.fade <= 0) return;
+
+    this.fade = Math.max(0, this.fade - dt * 2.2);
+    for (const entry of this.fadeMaterials) {
+      entry.material.opacity = entry.base * this.fade;
+    }
+
+    if (this.fade <= 0) this.group.visible = false;
+  }
+}

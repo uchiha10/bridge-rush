@@ -1,0 +1,232 @@
+/**
+ * level.js — Generatore e gestore del livello (300 m).
+ *
+ * Il layout è deterministico per livello (seed derivato dal numero): così
+ * "Riprova" ripropone lo stesso tracciato, mentre ogni livello nuovo cambia.
+ * Alterna pannelli matematici, barili e piccole orde, poi il boss in fondo.
+ */
+import * as THREE from '../vendor/three.module.js';
+import { CONFIG } from './config.js';
+import { PanelPair } from './panels.js';
+import { Barrel } from './barrels.js';
+import { Horde } from './enemies.js';
+import { Boss } from './boss.js';
+import { barrelHp, bossHp } from './balance.js';
+import { mulberry32, pick, randRange, disposeObject3D } from './utils.js';
+
+export class Level {
+  constructor({
+    scene,
+    effects,
+    number,
+    onPanel,
+    onBarrelDestroyed,
+    onBossDamaged,
+    onBossDefeated,
+  }) {
+    // Tutto il livello vive in un unico gruppo: creazione, rimozione e
+    // pulizia delle risorse si riducono a un solo oggetto.
+    this.root = new THREE.Group();
+    scene.add(this.root);
+
+    this.effects = effects;
+    this.number = number;
+    this.onPanel = onPanel;
+    this.onBarrelDestroyed = onBarrelDestroyed;
+    this.onBossDamaged = onBossDamaged;
+    this.onBossDefeated = onBossDefeated;
+
+    this.rng = mulberry32(1337 + number * 977);
+    this.panels = [];
+    this.barrels = [];
+    this.hordes = [];
+    this.boss = null;
+    this.prevCrowdZ = null;
+    this.targets = [];
+
+    this.build();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Costruzione                                                         */
+  /* ------------------------------------------------------------------ */
+
+  build() {
+    const cfg = CONFIG;
+    const width = cfg.bridge.deckWidth;
+    const bossZ = cfg.bridge.length - cfg.boss.zClear;
+    const endZ = bossZ - 18;
+
+    // Sequenza che alterna gli ostacoli (facile da modificare).
+    const sequence = ['panel', 'barrel', 'horde', 'panel', 'barrel', 'horde', 'panel', 'barrel', 'horde'];
+    let z = cfg.panels.firstZ;
+    let step = 0;
+
+    while (z < endZ) {
+      const type = sequence[step % sequence.length];
+
+      if (type === 'panel') {
+        // Il primo pannello è sempre "facile" (+10 contro -5): serve da tutorial.
+        this.addPanelPair(z, width, step === 0);
+        z += randRange(this.rng, cfg.panels.minGap, cfg.panels.maxGap);
+      } else if (type === 'barrel') {
+        this.addBarrel(z, width);
+        if (this.rng() < 0.28) this.addBarrel(z + 2.6, width);
+        z += randRange(this.rng, cfg.barrels.minGap, cfg.barrels.maxGap);
+      } else {
+        this.addHorde(z);
+        z += randRange(this.rng, cfg.enemies.minGap, cfg.enemies.maxGap);
+      }
+
+      step += 1;
+    }
+
+    this.boss = new Boss(this.root, {
+      z: bossZ,
+      hp: bossHp(this.number),
+      effects: this.effects,
+      onDamage: this.onBossDamaged,
+      onDefeated: this.onBossDefeated,
+    });
+  }
+
+  addPanelPair(z, width, tutorial = false) {
+    const good = tutorial ? { kind: 'add', value: 10 } : pick(this.rng, CONFIG.panels.good);
+    const bad = tutorial ? { kind: 'sub', value: 5 } : pick(this.rng, CONFIG.panels.bad);
+    // Il lato buono si alterna: bisogna leggere i cartelli, non correre a sinistra.
+    const goodOnLeft = this.rng() < 0.5;
+
+    const pair = new PanelPair(this.root, {
+      z,
+      width,
+      height: CONFIG.panels.height,
+      leftOp: goodOnLeft ? good : bad,
+      rightOp: goodOnLeft ? bad : good,
+    });
+
+    this.panels.push(pair);
+  }
+
+  addBarrel(z, width) {
+    const cfg = CONFIG.barrels;
+    // HP dalla durata obiettivo, con una piccola variazione per non avere
+    // barili tutti identici.
+    const targetHp = barrelHp(z / CONFIG.bridge.length, this.number);
+    const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
+    const x = randRange(this.rng, -width / 2 + 1.3, width / 2 - 1.3);
+    const bonus =
+      this.rng() < cfg.rapidFireChance
+        ? { kind: 'rapidFire' }
+        : { kind: 'soldiers', value: cfg.bonusSoldiers };
+
+    const barrel = new Barrel(this.root, {
+      z,
+      x,
+      hp,
+      bonus,
+      effects: this.effects,
+      radius: cfg.radius,
+      onDestroyed: this.onBarrelDestroyed,
+    });
+
+    this.barrels.push(barrel);
+  }
+
+  addHorde(z) {
+    const cfg = CONFIG.enemies;
+    const count = Math.min(
+      cfg.maxCount,
+      Math.round(cfg.baseCount + (this.number - 1) * cfg.countPerLevel)
+    );
+
+    const horde = new Horde(this.root, {
+      z,
+      count,
+      spreadX: cfg.spreadX,
+      spreadZ: cfg.spreadZ,
+      rng: this.rng,
+    });
+
+    this.hordes.push(horde);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Update                                                              */
+  /* ------------------------------------------------------------------ */
+
+  update(dt, elapsed, crowd, game) {
+    const previousZ = this.prevCrowdZ ?? crowd.position.z;
+
+    // --- Pannelli: si attivano quando il centro folla attraversa la soglia.
+    for (const pair of this.panels) {
+      pair.update(dt);
+
+      if (previousZ < pair.z && crowd.position.z >= pair.z) {
+        const operation = pair.consume(crowd.position.x);
+        if (operation) this.onPanel?.(operation);
+      }
+    }
+
+    // --- Barili: schiacciati se la folla li tocca.
+    for (const barrel of this.barrels) {
+      barrel.update(dt, elapsed);
+      if (!barrel.alive) continue;
+
+      const nearZ =
+        Math.abs(barrel.z - crowd.position.z) < crowd.radius + 1.0;
+      const nearX =
+        Math.abs(barrel.x - crowd.position.x) < crowd.radius + CONFIG.barrels.radius;
+
+      if (nearZ && nearX) {
+        const lost = barrel.hp;
+        barrel.destroy(false); // nessun bonus: è stato travolto
+        game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${lost}`);
+      }
+    }
+
+    // --- Orde
+    for (const horde of this.hordes) {
+      horde.update(dt, elapsed, crowd, game);
+    }
+
+    // --- Boss: invulnerabile finché la folla non arriva nell'arena.
+    if (this.boss) {
+      const engageZ = this.boss.z - CONFIG.movement.stopBeforeBoss - 1.5;
+      this.boss.target.active = this.boss.alive && crowd.position.z >= engageZ;
+      this.boss.update(dt, elapsed, crowd, game);
+    }
+
+    this.prevCrowdZ = crowd.position.z;
+  }
+
+  /** Lista riusata dei bersagli per il pool di proiettili. */
+  getTargets() {
+    const targets = this.targets;
+    targets.length = 0;
+
+    for (const barrel of this.barrels) {
+      if (barrel.alive) targets.push(barrel.target);
+    }
+    for (const horde of this.hordes) {
+      horde.collectTargets(targets);
+    }
+    if (this.boss?.alive) {
+      // Il core, quando esposto, va controllato prima del corpo: i colpi che
+      // lo centrano fanno danno maggiorato, gli altri colpiscono il boss.
+      if (this.boss.weakPointOpen) targets.push(this.boss.coreTarget);
+      targets.push(this.boss.target);
+    }
+
+    return targets;
+  }
+
+  get bossZ() {
+    return this.boss ? this.boss.z : CONFIG.bridge.length;
+  }
+
+  /** Pulizia completa quando si passa al livello successivo. */
+  dispose() {
+    this.root.removeFromParent();
+    disposeObject3D(this.root);
+  }
+}
