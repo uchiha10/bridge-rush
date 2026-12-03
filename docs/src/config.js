@@ -11,17 +11,17 @@ export const CONFIG = {
   /* ------------------------------------------------------------------ */
   bridge: {
     length: 300, // lunghezza totale del livello in unità (metri)
-    deckWidth: 9, // larghezza del ponte
+    deckWidth: 11, // larghezza del ponte (tre corsie larghe per i santuari)
   },
 
   /* ------------------------------------------------------------------ */
   /* Camera (terza persona dietro la folla)                              */
   /* ------------------------------------------------------------------ */
   camera: {
-    fov: 68,
-    height: 8.8,
-    behind: 13.5, // distanza dal centro della folla
-    lookAhead: 7, // quanto avanti guarda rispetto alla folla
+    fov: 72,
+    height: 9.2,
+    behind: 14.2, // distanza dal centro della folla
+    lookAhead: 7.5, // quanto avanti guarda rispetto alla folla
     lookHeight: 1.6,
     followX: 0.6, // la camera segue solo in parte l'asse X
     smooth: 5.5,
@@ -90,6 +90,29 @@ export const CONFIG = {
   },
 
   /* ------------------------------------------------------------------ */
+  /* Santuari delle reliquie (elemento roguelike)                        */
+  /* ------------------------------------------------------------------ */
+  shrines: {
+    firstZ: 54,
+    minGap: 50,
+    maxGap: 66,
+    clearance: 11, // spazio libero prima e dopo il santuario
+    spread: 4.2, // distanza dei piedistalli dal centro del ponte
+    choices: 3,
+    // Inquadratura del santuario: la camera centra il cancello e arretra,
+    // così i tre cartelli restano interi anche con la folla al bordo.
+    focusDistance: 24, // unità prima del cancello in cui inizia la centratura
+    focusRelease: 8, // unità dopo il cancello per tornare a seguire la folla
+    focusCenter: 0.8, // quanta centratura sul cancello (0 = nessuna, 1 = totale)
+    // Arretramento massimo (frazione di behind). Misurato a 390×844 con la
+    // folla a ±4,95 e la centratura a 0,8: 0,45 è il minimo che tiene interi
+    // i tre cartelli ma lascia ~5 px di margine, 0,5 ne lascia ~11 px. Si
+    // tiene 0,5 per non avere i cartelli a filo dello schermo al passaggio.
+    // Se cambi la larghezza dei cartelli del santuario, va rimisurato.
+    focusZoom: 0.5,
+  },
+
+  /* ------------------------------------------------------------------ */
   /* Barili                                                              */
   /* ------------------------------------------------------------------ */
   barrels: {
@@ -97,7 +120,13 @@ export const CONFIG = {
     maxGap: 26,
     radius: 0.72,
     bonusSoldiers: 5,
-    rapidFireChance: 0.55, // altrimenti il bonus è "+soldati"
+    // Travolgere un barile toglie i suoi HP residui, ma mai più di questa
+    // frazione della folla: gli HP dei barili crescono con il livello (fino a
+    // centinaia di migliaia), i soldati no. Senza il tetto, dal livello 4 un
+    // solo contatto azzerava la run.
+    trampleFraction: 0.5,
+    rapidFireChance: 0.45, // altrimenti il bonus è "+soldati"
+    relicChance: 0.18, // barile speciale: rilascia una reliquia casuale
   },
 
   /* ------------------------------------------------------------------ */
@@ -111,7 +140,7 @@ export const CONFIG = {
     maxCount: 14,
     speed: 3.6,
     activationDistance: 48, // iniziano a caricare a questa distanza
-    spreadX: 2.8,
+    spreadX: 3.6,
     spreadZ: 1.6,
   },
 
@@ -122,10 +151,11 @@ export const CONFIG = {
     zClear: 7, // distanza del boss dalla fine del ponte
     radius: 3.0,
 
-    // Attacchi a corsia
-    laneWidth: 3.0,
+    // Attacchi a corsia: le tre corsie coprono tutta la larghezza del ponte,
+    // così non resta una fascia laterale dove evitare ogni attacco.
+    laneWidth: 3.7,
     laneDepth: 15,
-    laneCenters: { left: -3, center: 0, right: 3 },
+    laneCenters: { left: -3.66, center: 0, right: 3.66 },
     firstAttackDelay: 1.2,
     impactDuration: 0.35,
 
@@ -183,14 +213,46 @@ export const CONFIG = {
   },
 
   /* ------------------------------------------------------------------ */
+  /* Reliquie: rendimenti decrescenti                                    */
+  /* ------------------------------------------------------------------ */
+  relics: {
+    // La prima copia di una reliquia vale l'effetto pieno del catalogo; le
+    // copie successive ne danno una frazione geometrica (0,85 → 100%, 85%,
+    // 72%, 61%...). Si riduce solo l'incremento dei moltiplicatori (danno,
+    // cadenza, velocità, reclute): i bonus piatti restano interi.
+    stackDecay: 0.85,
+    // Nessuna copia scende sotto questa quota: accumulare ha sempre senso.
+    stackFloor: 0.2,
+  },
+
+  /* ------------------------------------------------------------------ */
   /* Bilanciamento (HP da durata obiettivo)                              */
   /* ------------------------------------------------------------------ */
   balance: {
-    // Folla usata come riferimento per gli HP: cresce lungo il ponte e un
-    // po' con il livello. Non è un limite di gioco.
+    // Folla usata come riferimento per gli HP: cresce lungo il ponte. Non è un
+    // limite di gioco.
     referenceCrowdStart: 10,
     referenceCrowdEnd: 40,
-    referenceCrowdPerLevel: 0.05,
+
+    // Resistenza per livello. Il livello 1 vale sempre 1, quindi i suoi valori
+    // restano quelli di prima.
+    //
+    // Il DPS del giocatore non cresce in modo uniforme: con i rendimenti
+    // decrescenti delle reliquie i primi livelli valgono ~2-3× di DPS, poi la
+    // curva si appiattisce (~1,3×). Una crescita HP unica quindi lascia i
+    // livelli 4-6 più facili del primo. Per questo la crescita è a due tratti:
+    // le prime `hpEarlyLevels` transizioni (dal livello 1 al livello
+    // `hpEarlyLevels + 1`) usano `hpEarlyGrowth`, poi si passa alla crescita di
+    // regime `hpGrowthPerLevel` (dunque dal livello `hpEarlyLevels + 2`).
+    // Misurato con `bun tools/relic-curve.js` (colonna DPS/HP, offerte reali
+    // dei santuari):
+    //   tratto unico ×2 (1 / 1):  2,9× al livello 1, 6,3× al 4, pareggio all'11
+    //   questi valori:            2,9× al 1, 3,2× al 4, 1,3× al 10, 0,9× al 12,
+    //                             pareggio al 12: gobba dei livelli 4-6 ridotta
+    //                             a +12% sul primo invece di +120%
+    hpEarlyGrowth: 1.5, // ×2,5 per transizione, per le prime hpEarlyLevels
+    hpEarlyLevels: 4, // 4 transizioni: livelli 1→5, regime dal 6
+    hpGrowthPerLevel: 0.6, // ×1,6 di regime
 
     // Percentuale del DPS teorico che colpisce davvero (proiettili a vuoto,
     // tempo di volo, dispersione). Il boss è un bersaglio molto più grande
@@ -202,10 +264,11 @@ export const CONFIG = {
     barrelSeconds: 2.5,
     bossSeconds: 8,
 
-    // Limiti di sicurezza per non generare HP assurdi.
+    // Limiti di sicurezza per non generare HP assurdi. Alti apposta: con la
+    // crescita composta il tetto serve solo da paracadute, non da bilancia.
     barrelHpMin: 12,
-    barrelHpMax: 6000,
+    barrelHpMax: 1000000,
     bossHpMin: 80,
-    bossHpMax: 24000,
+    bossHpMax: 5000000,
   },
 };

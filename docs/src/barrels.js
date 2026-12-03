@@ -7,7 +7,7 @@
  * - Se la folla lo tocca, perde tanti soldati quanti sono gli HP rimasti.
  */
 import * as THREE from '../vendor/three.module.js';
-import { LabelSprite } from './utils.js';
+import { LabelSprite, formatCompact } from './utils.js';
 
 export class Barrel {
   constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed }) {
@@ -54,8 +54,9 @@ export class Barrel {
       this.group.add(band);
     }
 
-    // Anello a terra: oro = fuoco rapido, verde = +soldati.
-    const ringColor = bonus.kind === 'rapidFire' ? '#fbbf24' : '#34d399';
+    // Anello a terra: oro = fuoco rapido, verde = +soldati, viola = reliquia.
+    const ringColor =
+      bonus.kind === 'relic' ? '#a855f7' : bonus.kind === 'rapidFire' ? '#fbbf24' : '#34d399';
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(radius * 1.02, radius * 1.28, 24),
       new THREE.MeshBasicMaterial({
@@ -70,7 +71,10 @@ export class Barrel {
     this.group.add(this.ring);
 
     this.label = new LabelSprite({ height: 0.72, background: 'rgba(127, 29, 29, 0.92)' });
-    this.label.setText(String(this.hp));
+    this.labelText = formatCompact(this.hp);
+    this.label.setText(this.labelText);
+    // Il testo si aggiorna nel flush di fine frame, non a ogni proiettile.
+    this.labelDirty = false;
     this.label.position.y = 2.3;
     this.group.add(this.label);
 
@@ -95,7 +99,22 @@ export class Barrel {
       this.destroy(true);
       return;
     }
-    this.label.setText(String(this.hp));
+    this.labelDirty = true;
+  }
+
+  /**
+   * Ridisegna l'etichetta HP se serve: una volta per frame (Level.flushHud) e
+   * solo quando il numero compatto cambia davvero.
+   */
+  flushLabel() {
+    if (!this.labelDirty) return;
+    this.labelDirty = false;
+
+    const text = formatCompact(Math.ceil(this.hp));
+    if (text === this.labelText) return;
+
+    this.labelText = text;
+    this.label.setText(text);
   }
 
   /**

@@ -2,6 +2,8 @@
  * ui.js — Interfaccia DOM: HUD di gioco, boss bar, menu, vittoria, game over.
  * Il 3D non tocca mai il DOM: il Game chiama questi metodi.
  */
+import { formatCompact } from './utils.js';
+
 export class UI {
   constructor({ onStart, onRetry, onNext }) {
     this.overlay = document.getElementById('overlay');
@@ -15,6 +17,7 @@ export class UI {
     this.levelValue = document.getElementById('level-value');
     this.countValue = document.getElementById('count-value');
     this.progressFill = document.getElementById('progress-fill');
+    this.relicsElement = document.getElementById('relics');
 
     this.bossPanel = document.getElementById('boss-panel');
     this.bossFill = document.getElementById('boss-fill');
@@ -26,6 +29,7 @@ export class UI {
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
     this.victorySoldiers = document.getElementById('victory-soldiers');
     this.victoryLevel = document.getElementById('victory-level');
+    this.victoryRelics = document.getElementById('victory-relics');
 
     this.defeatEyebrow = document.getElementById('defeat-eyebrow');
     this.defeatNote = document.getElementById('defeat-note');
@@ -37,6 +41,9 @@ export class UI {
     this.lastLevel = null;
     this.lastCount = null;
     this.lastProgress = -1;
+    this.lastBossHp = null;
+    this.lastBossMaxHp = null;
+    this.lastRelicsKey = '';
     this.hintTimer = null;
   }
 
@@ -65,6 +72,27 @@ export class UI {
     this.countValue.textContent = String(count);
   }
 
+  /** Reliquie della run: una pill per tipo, con il conteggio se impilate. */
+  setRelics(relics) {
+    const key = relics.map((relic) => relic.id).join('|');
+    if (key === this.lastRelicsKey) return;
+    this.lastRelicsKey = key;
+
+    const counts = new Map();
+    for (const relic of relics) {
+      counts.set(relic, (counts.get(relic) ?? 0) + 1);
+    }
+
+    this.relicsElement.replaceChildren();
+    for (const [relic, count] of counts) {
+      const chip = document.createElement('span');
+      chip.className = `relic-chip ${relic.rarity}`;
+      chip.textContent = count > 1 ? `${relic.chip} ×${count}` : relic.chip;
+      chip.title = `${relic.name} — ${relic.effect}`;
+      this.relicsElement.append(chip);
+    }
+  }
+
   setProgress(value) {
     const progress = Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000;
     if (progress === this.lastProgress) return;
@@ -81,9 +109,15 @@ export class UI {
   }
 
   setBossHp(hp, maxHp) {
+    // Chiamata una volta per frame dal flush del boss: qui si evita anche la
+    // scrittura quando il valore non è cambiato.
+    if (hp === this.lastBossHp && maxHp === this.lastBossMaxHp) return;
+    this.lastBossHp = hp;
+    this.lastBossMaxHp = maxHp;
+
     const ratio = maxHp > 0 ? Math.min(1, Math.max(0, hp / maxHp)) : 0;
     this.bossFill.style.width = `${ratio * 100}%`;
-    this.bossHp.textContent = `${Math.ceil(hp)} / ${maxHp}`;
+    this.bossHp.textContent = `${formatCompact(hp)} / ${formatCompact(maxHp)}`;
   }
 
   setBoost(active) {
@@ -103,16 +137,17 @@ export class UI {
 
   /* ---------------------------- fine livello --------------------------- */
 
-  setVictory({ level, soldiers }) {
+  setVictory({ level, soldiers, relics }) {
     this.victoryEyebrow.textContent = `Livello ${level} completato`;
     this.victorySoldiers.textContent = String(soldiers);
     this.victoryLevel.textContent = String(level);
+    this.victoryRelics.textContent = String(relics);
   }
 
   setDefeat({ level, progress }) {
     this.defeatEyebrow.textContent = `Livello ${level}`;
     this.defeatNote.textContent = `La folla è stata annientata al ${Math.round(
       progress * 100
-    )}% del ponte.`;
+    )}% del ponte. La run finisce qui: anche le reliquie raccolte sono perse.`;
   }
 }

@@ -1,0 +1,216 @@
+/**
+ * shrine.js — Santuario delle reliquie: tre piedistalli affiancati sul ponte.
+ *
+ * Arrivando si leggono nome ed effetto di ogni reliquia; attraversando la
+ * soglia la folla ottiene quella del piedistallo più vicino al suo centro
+ * (come i pannelli: una sola scelta, poi il santuario si spegne).
+ */
+import * as THREE from '../vendor/three.module.js';
+import { RARITIES } from './relics.js';
+import { LabelSprite } from './utils.js';
+
+/** Proporzione dei cartelli del santuario: più larghi della pillola standard. */
+const LABEL_ASPECT = 3.4;
+
+export class Shrine {
+  constructor(parent, { z, width, spread, relics }) {
+    this.z = z;
+    this.relics = relics;
+    this.active = true;
+    this.chosen = -1;
+    this.fade = 1;
+    this.hold = 0;
+    // Da lontano i cartelli sono solo rumore: compaiono entro ~40 unità.
+    this.labelFade = 0;
+    this.choices = [];
+    this.fadeMaterials = [];
+    this.labels = [];
+
+    this.group = new THREE.Group();
+    this.group.position.z = z;
+    parent.add(this.group);
+
+    // Fascia dorata a terra: segnala il santuario da lontano.
+    const stripeMaterial = new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+    });
+    this.fadeMaterials.push({ material: stripeMaterial, base: 0.3 });
+
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.8, 0.5), stripeMaterial);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.y = 0.05;
+    this.group.add(stripe);
+
+    relics.forEach((relic, index) => {
+      const x = (index - (relics.length - 1) / 2) * spread;
+      this.choices.push(this.createPedestal(x, relic, index));
+    });
+  }
+
+  createPedestal(x, relic, index) {
+    const rarity = RARITIES[relic.rarity];
+
+    const group = new THREE.Group();
+    group.position.x = x;
+    this.group.add(group);
+
+    const stoneMaterial = new THREE.MeshStandardMaterial({
+      color: '#243447',
+      roughness: 0.75,
+      metalness: 0.2,
+    });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.82, 0.34, 6), stoneMaterial);
+    base.position.y = 0.17;
+    group.add(base);
+
+    // Colonna di luce colorata dalla rarità.
+    const beamMaterial = new THREE.MeshBasicMaterial({
+      color: rarity.color,
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.fadeMaterials.push({ material: beamMaterial, base: 0.13 });
+
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.52, 0.52, 2.9, 16, 1, true),
+      beamMaterial
+    );
+    beam.position.y = 1.6;
+    group.add(beam);
+
+    const crystalMaterial = new THREE.MeshStandardMaterial({
+      color: rarity.color,
+      emissive: rarity.glow,
+      emissiveIntensity: 1,
+      roughness: 0.22,
+      metalness: 0.35,
+      transparent: true,
+    });
+    this.fadeMaterials.push({ material: crystalMaterial, base: 1 });
+
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crystalMaterial);
+    crystal.position.y = 1.75;
+    crystal.scale.y = 1.35;
+    group.add(crystal);
+
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: rarity.color,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.fadeMaterials.push({ material: ringMaterial, base: 0.85 });
+
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 30), ringMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    group.add(ring);
+
+    // Etichette: rarità, nome, effetto. Sono larghe (3,4:1) perché con la
+    // pillola 2:1 il testo lungo si rimpiccioliva troppo su un telefono.
+    // Le altezze sono scelte per lasciare ~0,2 unità di spazio fra le pillole.
+    const rarityLabel = new LabelSprite({
+      height: 0.85,
+      aspect: LABEL_ASPECT,
+      background: rarity.background,
+    });
+    rarityLabel.setText(rarity.label.toUpperCase());
+    rarityLabel.position.set(x, 5.32, -0.1);
+    this.group.add(rarityLabel);
+
+    const nameLabel = new LabelSprite({
+      height: 1.05,
+      aspect: LABEL_ASPECT,
+      background: 'rgba(15, 23, 42, 0.9)',
+    });
+    nameLabel.setText(relic.short);
+    nameLabel.position.set(x, 4.24, -0.1);
+    this.group.add(nameLabel);
+
+    const effectLabel = new LabelSprite({
+      height: 1.2,
+      aspect: LABEL_ASPECT,
+      background: 'rgba(15, 23, 42, 0.72)',
+    });
+    effectLabel.setText(relic.shortEffect);
+    effectLabel.position.set(x, 2.95, -0.1);
+    this.group.add(effectLabel);
+
+    this.labels.push(rarityLabel, nameLabel, effectLabel);
+
+    return { relic, x, index, crystal, crystalMaterial, ring, phase: index * 1.7 };
+  }
+
+  /**
+   * Consuma il santuario: restituisce la reliquia del piedistallo più vicino
+   * alla X della folla, illumina il prescelto e avvia la dissolvenza.
+   */
+  consume(crowdX) {
+    if (!this.active) return null;
+
+    this.active = false;
+    this.hold = 0.45;
+
+    let best = 0;
+    let bestDistance = Infinity;
+
+    this.choices.forEach((choice, index) => {
+      const distance = Math.abs(crowdX - choice.x);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
+    });
+
+    this.chosen = best;
+
+    for (const choice of this.choices) {
+      const picked = choice.index === best;
+      choice.crystalMaterial.emissiveIntensity = picked ? 2.6 : 0.2;
+      choice.crystal.scale.setScalar(picked ? 1.55 : 1);
+      choice.crystal.scale.y = picked ? 2.0 : 1.35;
+    }
+
+    return this.choices[best].relic;
+  }
+
+  update(dt, elapsed, crowdZ = 0) {
+    for (const choice of this.choices) {
+      const picked = this.chosen === choice.index;
+      choice.crystal.rotation.y += dt * (picked ? 4 : 1.2);
+      choice.crystal.position.y = 1.75 + Math.sin(elapsed * 2 + choice.phase) * 0.11;
+      choice.ring.rotation.z = elapsed * (picked ? 3 : 0.9);
+    }
+
+    // I cartelli si accendono avvicinandosi, così quelli dei santuari
+    // lontani non si accavallano in una macchia illeggibile all'orizzonte.
+    const distance = this.z - crowdZ;
+    const wanted = distance > 60 ? 0 : distance > 40 ? 1 - (distance - 40) / 20 : 1;
+    this.labelFade += (wanted - this.labelFade) * Math.min(1, dt * 8);
+
+    // Breve pausa per godersi la reliquia, poi il santuario svanisce.
+    if (!this.active) {
+      this.hold = Math.max(0, this.hold - dt);
+      if (this.hold <= 0) this.fade = Math.max(0, this.fade - dt * 1.7);
+    }
+
+    for (const label of this.labels) {
+      label.material.opacity = this.fade * this.labelFade;
+      label.visible = label.material.opacity > 0.01;
+    }
+
+    if (this.active) return;
+
+    for (const entry of this.fadeMaterials) {
+      entry.material.opacity = entry.base * this.fade;
+    }
+
+    if (this.fade <= 0) this.group.visible = false;
+  }
+}

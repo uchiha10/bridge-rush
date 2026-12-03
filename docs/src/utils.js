@@ -20,7 +20,59 @@ export function mulberry32(seed) {
 }
 
 export const randRange = (rng, min, max) => min + (max - min) * rng();
-export const pick = (rng, list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+/**
+ * Elemento casuale della lista. Con lista vuota restituisce `undefined`
+ * senza consumare l'rng: chi chiama deve gestire il caso (vedi rollChoices),
+ * invece di ricevere `list[-1]`.
+ */
+export const pick = (rng, list) =>
+  list && list.length > 0
+    ? list[Math.min(list.length - 1, Math.floor(rng() * list.length))]
+    : undefined;
+
+/* ------------------------------- numeri ------------------------------- */
+
+const COMPACT_UNITS = [
+  { value: 1e9, suffix: ' G' },
+  { value: 1e6, suffix: ' M' },
+  { value: 1e3, suffix: ' k' },
+];
+
+const trimZeros = (text) => (text.includes('.') ? text.replace(/\.?0+$/, '') : text);
+const compactDigits = (value) => (value >= 100 ? 0 : value >= 10 ? 1 : 2);
+
+/**
+ * Numeri compatti per HUD e cartelli 3D: sotto 1000 restano identici ("608"),
+ * sopra diventano "12,5 k", "1,25 M", "3,4 G" con la virgola decimale e tre
+ * cifre utili. È solo presentazione: i valori di gioco non cambiano.
+ */
+export function formatCompact(value) {
+  const rounded = Math.round(Number.isFinite(value) ? value : 0);
+  const abs = Math.abs(rounded);
+  const sign = rounded < 0 ? '-' : '';
+
+  if (abs < 1000) return sign + String(abs);
+
+  for (let i = 0; i < COMPACT_UNITS.length; i += 1) {
+    const unit = COMPACT_UNITS[i];
+    if (abs < unit.value) continue;
+
+    const scaled = abs / unit.value;
+    const text = trimZeros(scaled.toFixed(compactDigits(scaled)));
+
+    // 999,7 k arrotonderebbe a "1000 k": meglio passare a "1 M".
+    if (Number(text) >= 1000 && i > 0) {
+      const bigger = COMPACT_UNITS[i - 1];
+      const scaledBigger = abs / bigger.value;
+      const biggerText = trimZeros(scaledBigger.toFixed(compactDigits(scaledBigger)));
+      return sign + biggerText.replace('.', ',') + bigger.suffix;
+    }
+
+    return sign + text.replace('.', ',') + unit.suffix;
+  }
+
+  return sign + String(abs);
+}
 
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -43,12 +95,15 @@ function roundRect(ctx, x, y, w, h, r) {
 export class LabelSprite extends THREE.Sprite {
   constructor({
     height = 1,
+    aspect = 2,
     background = 'rgba(15, 23, 42, 0.82)',
     color = '#ffffff',
     border = 'rgba(255, 255, 255, 0.22)',
   } = {}) {
     const canvas = document.createElement('canvas');
-    canvas.width = 384;
+    // `aspect` allarga la tela (e quindi la pillola): con testi lunghi il
+    // font resta grande invece di rimpicciolirsi per entrare in 2:1.
+    canvas.width = Math.round(192 * aspect);
     canvas.height = 192;
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -68,6 +123,7 @@ export class LabelSprite extends THREE.Sprite {
     this.userData.ctx = canvas.getContext('2d');
     this.userData.texture = texture;
     this.userData.height = height;
+    this.userData.aspect = aspect;
     this.userData.style = { background, color, border };
     this.renderOrder = 20;
     this.setText('');
@@ -83,6 +139,7 @@ export class LabelSprite extends THREE.Sprite {
       this.visible = false;
       return;
     }
+    data.text = value;
     this.visible = true;
 
     const { ctx, canvas } = data;
@@ -112,13 +169,15 @@ export class LabelSprite extends THREE.Sprite {
       ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
     }
 
+    data.fontSize = fontSize;
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
     ctx.fillText(value, w / 2, h / 2 + 3);
 
     data.texture.needsUpdate = true;
-    this.scale.set(data.height * 2, data.height, 1);
+    this.scale.set(data.height * data.aspect, data.height, 1);
   }
 }
 

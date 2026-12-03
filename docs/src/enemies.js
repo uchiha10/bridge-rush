@@ -96,7 +96,9 @@ export class Horde {
       const x =
         (column - 1.5) * (spreadX / 2) + (rng() - 0.5) * 0.7;
       const enemyZ = z + row * spreadZ + (rng() - 0.5) * 0.6;
-      this.enemies.push(new Enemy(parent, clamp(x, -3.4, 3.4), enemyZ));
+      // Le orde restano dentro il ponte, che ora è più largo.
+      const limit = CONFIG.bridge.deckWidth / 2 - 1.2;
+      this.enemies.push(new Enemy(parent, clamp(x, -limit, limit), enemyZ));
     }
   }
 

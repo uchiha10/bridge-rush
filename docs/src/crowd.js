@@ -168,6 +168,9 @@ export class Crowd {
     this.radius = radius + 0.5;
 
     this.label.setText(String(this.count));
+    // Se il badge è sfumato dal santuario, un cambio di conteggio non deve
+    // farlo riapparire per un frame.
+    this.label.visible = this.label.material.opacity > 0.01;
     this.label.position.y = 2.55 + radius * 0.3;
 
     const shadowSize = Math.max(2.2, (radius + 0.9) * 2);
@@ -232,6 +235,17 @@ export class Crowd {
       soldier.group.scale.setScalar(Math.max(0.001, appearEase));
       soldier.group.rotation.z = Math.sin(elapsed * 6 + i) * 0.05;
     }
+  }
+
+  /**
+   * Opacità del conteggio 3D sopra la folla (0 = nascosto). Serve al
+   * santuario: con la camera inquadrata sul cancello il badge coprirebbe i
+   * cartelli delle reliquie. Il numero resta sempre nella pill dell'HUD.
+   */
+  setLabelOpacity(value) {
+    const opacity = clamp(value, 0, 1);
+    this.label.material.opacity = opacity;
+    this.label.visible = opacity > 0.01 && this.count > 0;
   }
 
   /* ------------------------------------------------------------------ */

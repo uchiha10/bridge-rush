@@ -9,7 +9,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite } from './utils.js';
+import { LabelSprite, formatCompact } from './utils.js';
 
 export class Boss {
   constructor(parent, { z, hp, effects, onDamage, onDefeated }) {
@@ -94,7 +94,11 @@ export class Boss {
     this.createCore();
 
     this.label = new LabelSprite({ height: 1.0, background: 'rgba(127, 29, 29, 0.94)' });
-    this.label.setText(String(this.hp));
+    this.labelText = formatCompact(this.hp);
+    this.label.setText(this.labelText);
+    // Un colpo per proiettile: etichetta e barra si aggiornano nel flush di
+    // fine frame (flushHud), non a ogni hit.
+    this.hpDirty = false;
     this.label.position.y = 7.7;
     this.group.add(this.label);
 
@@ -242,8 +246,7 @@ export class Boss {
 
     this.hp = Math.max(0, this.hp - damage);
     this.hitFlash = 0.07;
-    this.label.setText(String(Math.ceil(this.hp)));
-    this.onDamage?.(this.hp, this.maxHp);
+    this.hpDirty = true;
 
     if (this.hp <= 0) {
       this.die();
@@ -254,6 +257,25 @@ export class Boss {
     const [phase2, phase3] = CONFIG.boss.phaseThresholds;
     const nextPhase = ratio > phase2 ? 1 : ratio > phase3 ? 2 : 3;
     if (nextPhase !== this.phase) this.setPhase(nextPhase);
+  }
+
+  /**
+   * Aggiorna etichetta e barra HP con lo stato attuale: la chiama Level una
+   * volta per frame, così una salva da 48 colpi non ridisegna il canvas 48
+   * volte né scrive 48 volte nel DOM. Il testo si ridisegna solo quando il
+   * numero compatto cambia ("9,3 k" resta "9,3 k" per molti colpi).
+   */
+  flushHud() {
+    if (!this.hpDirty) return;
+    this.hpDirty = false;
+
+    const text = formatCompact(Math.ceil(this.hp));
+    if (text !== this.labelText) {
+      this.labelText = text;
+      this.label.setText(text);
+    }
+
+    this.onDamage?.(this.hp, this.maxHp);
   }
 
   /** Un colpo che centra il core aperto vale il moltiplicatore. */
@@ -379,7 +401,7 @@ export class Boss {
     game.damageCrowd(
       amount,
       { x: crowd.position.x, z: crowd.position.z },
-      `-${amount}`
+      `-${formatCompact(amount)}`
     );
   }
 

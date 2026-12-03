@@ -9,10 +9,12 @@ import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
 import { PanelPair } from './panels.js';
 import { Barrel } from './barrels.js';
+import { Shrine } from './shrine.js';
+import { rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { Boss } from './boss.js';
 import { barrelHp, bossHp } from './balance.js';
-import { mulberry32, pick, randRange, disposeObject3D } from './utils.js';
+import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
 export class Level {
   constructor({
@@ -21,6 +23,7 @@ export class Level {
     number,
     onPanel,
     onBarrelDestroyed,
+    onShrinePick,
     onBossDamaged,
     onBossDefeated,
   }) {
@@ -33,12 +36,14 @@ export class Level {
     this.number = number;
     this.onPanel = onPanel;
     this.onBarrelDestroyed = onBarrelDestroyed;
+    this.onShrinePick = onShrinePick;
     this.onBossDamaged = onBossDamaged;
     this.onBossDefeated = onBossDefeated;
 
     this.rng = mulberry32(1337 + number * 977);
     this.panels = [];
     this.barrels = [];
+    this.shrines = [];
     this.hordes = [];
     this.boss = null;
     this.prevCrowdZ = null;
@@ -57,12 +62,32 @@ export class Level {
     const bossZ = cfg.bridge.length - cfg.boss.zClear;
     const endZ = bossZ - 18;
 
+    // Santuari: le posizioni si scelgono PRIMA, così nessun ostacolo finisce
+    // sopra un santuario e c'è spazio per leggere le tre reliquie.
+    const shrineZs = [];
+    for (
+      let shrineZ = cfg.shrines.firstZ;
+      shrineZ < endZ;
+      shrineZ += randRange(this.rng, cfg.shrines.minGap, cfg.shrines.maxGap)
+    ) {
+      shrineZs.push(shrineZ);
+    }
+
     // Sequenza che alterna gli ostacoli (facile da modificare).
     const sequence = ['panel', 'barrel', 'horde', 'panel', 'barrel', 'horde', 'panel', 'barrel', 'horde'];
     let z = cfg.panels.firstZ;
     let step = 0;
+    let shrineIndex = 0;
 
     while (z < endZ) {
+      const nextShrine = shrineZs[shrineIndex];
+      if (nextShrine !== undefined && z > nextShrine - cfg.shrines.clearance) {
+        this.addShrine(nextShrine);
+        shrineIndex += 1;
+        z = nextShrine + cfg.shrines.clearance;
+        continue;
+      }
+
       const type = sequence[step % sequence.length];
 
       if (type === 'panel') {
@@ -107,6 +132,22 @@ export class Level {
     this.panels.push(pair);
   }
 
+  addShrine(z) {
+    const relics = rollChoices(this.rng, CONFIG.shrines.choices);
+    // Nessuna reliquia disponibile: un santuario senza piedistalli non avrebbe
+    // senso (e `consume` non avrebbe nulla da dare).
+    if (relics.length === 0) return;
+
+    const shrine = new Shrine(this.root, {
+      z,
+      width: CONFIG.bridge.deckWidth,
+      spread: CONFIG.shrines.spread,
+      relics,
+    });
+
+    this.shrines.push(shrine);
+  }
+
   addBarrel(z, width) {
     const cfg = CONFIG.barrels;
     // HP dalla durata obiettivo, con una piccola variazione per non avere
@@ -114,10 +155,14 @@ export class Level {
     const targetHp = barrelHp(z / CONFIG.bridge.length, this.number);
     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
     const x = randRange(this.rng, -width / 2 + 1.3, width / 2 - 1.3);
+    // Barile "tesoro" raro: al posto del solito bonus lascia una reliquia.
+    const roll = this.rng();
     const bonus =
-      this.rng() < cfg.rapidFireChance
-        ? { kind: 'rapidFire' }
-        : { kind: 'soldiers', value: cfg.bonusSoldiers };
+      roll < cfg.relicChance
+        ? { kind: 'relic' }
+        : roll < cfg.relicChance + cfg.rapidFireChance
+          ? { kind: 'rapidFire' }
+          : { kind: 'soldiers', value: cfg.bonusSoldiers };
 
     const barrel = new Barrel(this.root, {
       z,
@@ -178,9 +223,22 @@ export class Level {
         Math.abs(barrel.x - crowd.position.x) < crowd.radius + CONFIG.barrels.radius;
 
       if (nearZ && nearX) {
-        const lost = barrel.hp;
+        // Danno da contatto: gli HP residui del barile, con il tetto di
+        // CONFIG.barrels.trampleFraction sulla folla (almeno 1 soldato).
+        const cap = Math.max(1, Math.ceil(crowd.count * CONFIG.barrels.trampleFraction));
+        const lost = Math.min(barrel.hp, cap);
         barrel.destroy(false); // nessun bonus: è stato travolto
-        game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${lost}`);
+        game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${formatCompact(lost)}`);
+      }
+    }
+
+    // --- Santuari: come i pannelli, si attivano attraversando la soglia.
+    for (const shrine of this.shrines) {
+      shrine.update(dt, elapsed, crowd.position.z);
+
+      if (previousZ < shrine.z && crowd.position.z >= shrine.z) {
+        const relic = shrine.consume(crowd.position.x);
+        if (relic) this.onShrinePick?.(relic);
       }
     }
 
@@ -197,6 +255,16 @@ export class Level {
     }
 
     this.prevCrowdZ = crowd.position.z;
+  }
+
+  /**
+   * Aggiorna le etichette HP (boss e barili) una volta per frame, dopo che i
+   * proiettili hanno fatto danno: i colpi di una salva si sommano in un solo
+   * ridisegno invece di uno per proiettile.
+   */
+  flushHud() {
+    if (this.boss) this.boss.flushHud();
+    for (const barrel of this.barrels) barrel.flushLabel();
   }
 
   /** Lista riusata dei bersagli per il pool di proiettili. */
@@ -218,6 +286,28 @@ export class Level {
     }
 
     return targets;
+  }
+
+  /**
+   * 0..1: quanto la camera deve inquadrare il santuario per la folla in z.
+   * Sale nelle ultime `focusDistance` unità, resta alta attraversando il
+   * cancello e rientra in `focusRelease` unità: serve a tenere interi i tre
+   * cartelli anche quando la folla è tutta a destra o a sinistra.
+   */
+  shrineFocus(crowdZ) {
+    let focus = 0;
+
+    for (const shrine of this.shrines) {
+      const ahead = shrine.z - crowdZ;
+      const local =
+        ahead >= 0
+          ? 1 - Math.min(1, ahead / CONFIG.shrines.focusDistance)
+          : 1 - Math.min(1, -ahead / CONFIG.shrines.focusRelease);
+
+      focus = Math.max(focus, local);
+    }
+
+    return focus;
   }
 
   get bossZ() {

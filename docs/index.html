@@ -18,6 +18,9 @@
         <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
       </div>
 
+      <!-- Reliquie raccolte nella run: elementi roguelike -->
+      <div class="relics" id="relics" aria-label="Reliquie della run"></div>
+
       <div class="progress" aria-hidden="true">
         <div class="progress-fill" id="progress-fill"></div>
       </div>
@@ -36,7 +39,7 @@
       <section class="screen active menu" data-screen="menu">
         <p class="eyebrow">Hyper-casual crowd runner</p>
         <h1>BRIDGE<br />RUSH</h1>
-        <p class="tagline">Guida la folla lungo il ponte, moltiplica i soldati<br />e abbatti il boss finale.</p>
+        <p class="tagline">Guida la folla lungo il ponte, moltiplica i soldati,<br />scegli le reliquie ai santuari e abbatti il boss finale.</p>
         <button class="btn primary" id="btn-start" type="button">Tocca per iniziare</button>
         <p class="footnote">Trascina con il dito o con il mouse</p>
       </section>
@@ -53,6 +56,10 @@
             <div class="stat">
               <div class="stat-value" id="victory-level">1</div>
               <div class="stat-label">Livello</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="victory-relics">0</div>
+              <div class="stat-label">Reliquie</div>
             </div>
           </div>
           <button class="btn primary" id="btn-next" type="button">Livello Successivo</button>
