@@ -2,12 +2,14 @@
  * barrels.js — Barili con HP.
  *
  * - I proiettili tolgono il danno corrente della folla; sopra il barile
- *   compare l'HP residuo.
+ *   compare la percentuale di HP residui (100%…1%), non gli HP assoluti:
+ *   ai livelli alti il danno della folla rendeva quei numeri enormi
+ *   ("131 k") e illeggibili.
  * - A 0 HP il barile esplode e rilascia un bonus (soldati o fuoco rapido).
  * - Se la folla lo tocca, perde tanti soldati quanti sono gli HP rimasti.
  */
 import * as THREE from '../vendor/three.module.js';
-import { LabelSprite, formatCompact } from './utils.js';
+import { LabelSprite, formatHpPercent } from './utils.js';
 
 export class Barrel {
   constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed }) {
@@ -71,7 +73,8 @@ export class Barrel {
     this.group.add(this.ring);
 
     this.label = new LabelSprite({ height: 0.72, background: 'rgba(127, 29, 29, 0.92)' });
-    this.labelText = formatCompact(this.hp);
+    this.maxHp = Math.max(1, hp);
+    this.labelText = formatHpPercent(this.hp, this.maxHp);
     this.label.setText(this.labelText);
     // Il testo si aggiorna nel flush di fine frame, non a ogni proiettile.
     this.labelDirty = false;
@@ -104,13 +107,13 @@ export class Barrel {
 
   /**
    * Ridisegna l'etichetta HP se serve: una volta per frame (Level.flushHud) e
-   * solo quando il numero compatto cambia davvero.
+   * solo quando la percentuale cambia davvero.
    */
   flushLabel() {
     if (!this.labelDirty) return;
     this.labelDirty = false;
 
-    const text = formatCompact(Math.ceil(this.hp));
+    const text = formatHpPercent(this.hp, this.maxHp);
     if (text === this.labelText) return;
 
     this.labelText = text;

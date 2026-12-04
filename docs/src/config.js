@@ -32,6 +32,21 @@ export const CONFIG = {
   /* ------------------------------------------------------------------ */
   crowd: {
     startCount: 1,
+    // Quanti soldati si portano al livello successivo, come frazione della
+    // folla con cui si è finito il livello (minimo startCount, massimo
+    // maxCount). Senza trascinamento si ripartiva dall'unico soldato e la
+    // crescita appena costruita spariva, mentre la difficoltà sale.
+    carryOverFraction: 0.2,
+    // Bonus dalle reliquie all'inizio del livello successivo: un soldato per
+    // ogni reliquia raccolta, copie comprese, fino a questo tetto. Il valore
+    // per reliquia è fisso a 1 (vedi relicStartBonus): non c'è una seconda
+    // manopola da tenere coerente, per raddoppiare il bonus si raddoppia il
+    // tetto. Le reliquie non si perdono tra i livelli, ma il tetto evita che
+    // decine di esemplari facciano esplodere la folla iniziale. Il tetto di 30
+    // si raggiunge verso i 30 esemplari (livelli 6-7), non subito; siccome una
+    // copia vale quanto una reliquia nuova, conta solo il numero totale e non
+    // la distribuzione tra i tipi.
+    carryOverRelicMax: 30,
     maxCount: 400, // limite logico (il numero sopra la folla)
     maxVisibleSoldiers: 48, // limite di mesh visibili (e di colpi per salva)
     spacing: 0.64, // distanza tra i soldati nella formazione circolare
@@ -150,6 +165,9 @@ export const CONFIG = {
   boss: {
     zClear: 7, // distanza del boss dalla fine del ponte
     radius: 3.0,
+    // Raggio del core (punto debole): serve al gioco per il bersaglio e alla
+    // simulazione per la quota di colpi che lo centra quando è esposto.
+    weakPointRadius: 0.85,
 
     // Attacchi a corsia: le tre corsie coprono tutta la larghezza del ponte,
     // così non resta una fascia laterale dove evitare ogni attacco.
@@ -234,25 +252,33 @@ export const CONFIG = {
     referenceCrowdStart: 10,
     referenceCrowdEnd: 40,
 
-    // Resistenza per livello. Il livello 1 vale sempre 1, quindi i suoi valori
-    // restano quelli di prima.
-    //
-    // Il DPS del giocatore non cresce in modo uniforme: con i rendimenti
-    // decrescenti delle reliquie i primi livelli valgono ~2-3× di DPS, poi la
-    // curva si appiattisce (~1,3×). Una crescita HP unica quindi lascia i
-    // livelli 4-6 più facili del primo. Per questo la crescita è a due tratti:
-    // le prime `hpEarlyLevels` transizioni (dal livello 1 al livello
-    // `hpEarlyLevels + 1`) usano `hpEarlyGrowth`, poi si passa alla crescita di
-    // regime `hpGrowthPerLevel` (dunque dal livello `hpEarlyLevels + 2`).
-    // Misurato con `bun tools/relic-curve.js` (colonna DPS/HP, offerte reali
-    // dei santuari):
-    //   tratto unico ×2 (1 / 1):  2,9× al livello 1, 6,3× al 4, pareggio all'11
-    //   questi valori:            2,9× al 1, 3,2× al 4, 1,3× al 10, 0,9× al 12,
-    //                             pareggio al 12: gobba dei livelli 4-6 ridotta
-    //                             a +12% sul primo invece di +120%
-    hpEarlyGrowth: 1.5, // ×2,5 per transizione, per le prime hpEarlyLevels
-    hpEarlyLevels: 4, // 4 transizioni: livelli 1→5, regime dal 6
-    hpGrowthPerLevel: 0.6, // ×1,6 di regime
+    // Gli HP di boss e barili crescono con la potenza di fuoco della run
+    // (danno × cadenza delle reliquie) elevata a questo esponente. Sotto 1 le
+    // build forti accorciano davvero gli scontri senza che quelle deboli
+    // restino bloccate: potenza 1000 → scontri ~2,8 volte più rapidi.
+    // Misurato con le offerte reali dei santuari (folla 40 sul boss, 25 a metà
+    // ponte per il barile): al livello 14 il boss passa da 8,0 s a ~2,7 s e il
+    // barile da 2,5 s a ~0,86 s; al livello 1 non cambia nulla.
+    // Con 1 il vantaggio delle reliquie di danno si annulla (gli HP crescono
+    // quanto il danno), con 0 gli HP sarebbero fissi.
+    hpPowerExponent: 0.85,
+
+    // Boss e barili non hanno una curva di resistenza per livello: gli HP si
+    // ricavano dalla durata obiettivo × potenza di fuoco della run (danno ×
+    // cadenza delle reliquie, vedi balance.js), quindi gli stessi secondi di
+    // fuoco a ogni livello e con qualsiasi build.
+
+    // Gli HP del boss scalano con la folla EFFETTIVA al momento dello scontro
+    // (non con quella di inizio livello): il fattore è
+    // (DPS della folla ingaggiata / DPS di referenceCrowdEnd) elevato a questo
+    // esponente. Con 0 il boss diventa una formalità quando si arriva in tanti
+    // (0,3-0,7 s), con 1 il vantaggio della folla viene annullato del tutto.
+    // Misurato sui livelli 8-14 con e senza trascinamento: con 0,6 il boss
+    // scende a 1,9 s al livello 8 (da 4,6 s) e a 1,2 s al 14; con 0,8 resta
+    // 2,6 s e 1,8 s, più leggibile come scontro. Nessun livello diventa più
+    // difficile con il trascinamento. Il livello 1 è escluso dal ricalcolo e
+    // usa quindi il riferimento, mantenendo i suoi valori.
+    bossCrowdExponent: 0.8,
 
     // Percentuale del DPS teorico che colpisce davvero (proiettili a vuoto,
     // tempo di volo, dispersione). Il boss è un bersaglio molto più grande
@@ -264,8 +290,17 @@ export const CONFIG = {
     barrelSeconds: 2.5,
     bossSeconds: 8,
 
-    // Limiti di sicurezza per non generare HP assurdi. Alti apposta: con la
-    // crescita composta il tetto serve solo da paracadute, non da bilancia.
+    // Durata minima dello scontro: gli HP non scendono sotto quelli che la
+    // folla di ingaggio consumerebbe in questi secondi. Serve perché con il
+    // trascinamento la folla cresce e il boss dei livelli alti moriva in 1,5 s,
+    // prima del primo slam: punto debole e schivate non esistevano. Il livello
+    // 1 resta invariato, perché a potenza 1 la soglia (228 HP) è sotto i 608
+    // HP del suo boss.
+    bossMinSeconds: 3,
+
+    // Limiti di sicurezza per non generare HP assurdi. Alti apposta: gli HP
+    // crescono con la potenza della run, quindi il tetto è un paracadute per
+    // build estreme, non una bilancia.
     barrelHpMin: 12,
     barrelHpMax: 1000000,
     bossHpMin: 80,

@@ -1,0 +1,170 @@
+/**
+ * balance-sim.test.js — Rete sulla simulazione, non solo sulla matematica.
+ *
+ * Esegue `tools/balance-sim.js` come processo separato (come lo lancia il
+ * giocatore) e controlla che l'output sia coerente: niente NaN/Infinity,
+ * durate positive, scontri persi solo dove la folla può davvero azzerarsi,
+ * margini positivi e medie degli esponenti monotone. Se la simulazione si
+ * rompe in silenzio, il test cade.
+ */
+import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+
+const root = join(import.meta.dir, '..');
+const tool = join(root, 'tools', 'balance-sim.js');
+const levels = 14;
+
+function runSim(extra = []) {
+  const result = spawnSync(process.execPath, [tool, `--levels=${levels}`, ...extra], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+
+  return {
+    code: result.status,
+    out: result.stdout ?? '',
+    err: result.stderr ?? '',
+  };
+}
+
+const { code, out, err } = runSim();
+
+// Una riga per livello: inizio, folla teorica/attenta/distratta (con '*' se al
+// tetto maxCount) e HP del boss in forma compatta ("4,12 k", "1,1 M").
+const CROWD_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)\*?\s+(\d+)\*?\s+(\d+)\*?\s+([\d.,]+(?:\s?[kM])?)\s*$/gm;
+
+// Lv, durata teorica, durata attenta, Δ attenta, distratto (durata o "perso
+// N%") e relativo delta (o il trattino quando non è confrontabile).
+const DURATION_ROW =
+  /^\s*(\d+)\s+(\d+\.\d+)\s+(\d+\.\d+)\s+([+-]\d+\.\d+%)\s+(?:perso (\d{1,3})%|(\d+\.\d+))\s+([+-]\d+\.\d+%|—)\s*$/gm;
+
+// hpExp e le tre medie delle vittorie, con tra parentesi gli scontri persi.
+const EXPONENT_ROW =
+  /^\s*(0\.80|0\.85|0\.90|1\.00)\s+(\d+\.\d+) \((\d+)\)\s+(\d+\.\d+) \((\d+)\)\s+(\d+\.\d+) \((\d+)\)\s*$/gm;
+
+const rows = (text, regex) => [...text.matchAll(regex)];
+
+/** "4,12 k" / "1,1 M" / "608" → numero. */
+const compact = (value) => {
+  const [number, unit] = value.replace(/,/g, ' ').trim().split(/\s+/);
+  const scale = unit === 'k' ? 1000 : unit === 'M' ? 1000000 : 1;
+  return Number(number) * scale;
+};
+
+const percent = (value) => Number(value.replace('%', '').replace('+', ''));
+
+describe('balance-sim: esecuzione', () => {
+  test('esce senza errori e senza messaggi su stderr', () => {
+    expect(err).toBe('');
+    expect(code).toBe(0);
+  });
+
+  test('nessun NaN, Infinity o undefined', () => {
+    expect(out).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  test('nessun numero negativo secco', () => {
+    // I soli segni meno ammessi sono i delta percentuali ("-3.2%"): un
+    // "-12" o un "-0.5" sarebbero un errore. Il confronto è per token, così
+    // il decimale opzionale non fa backtracking su "-23.6%".
+    const tokens = out.match(/-?\d+(?:\.\d+)?%?/g) ?? [];
+    const negative = tokens.filter((token) => token.startsWith('-') && !token.endsWith('%'));
+    expect(negative).toEqual([]);
+  });
+
+  test('è deterministica: due esecuzioni identiche', () => {
+    expect(runSim().out).toBe(out);
+  });
+});
+
+describe('balance-sim: tabelle', () => {
+  test('una riga per livello nella tabella della folla, tutte positive', () => {
+    const parsed = rows(out, CROWD_ROW);
+    expect(parsed).toHaveLength(levels);
+
+    for (const match of parsed) {
+      const [, level, start, teo, att, dist, hp] = match;
+      expect(Number(level)).toBeGreaterThan(0);
+      expect(Number(start)).toBeGreaterThanOrEqual(1);
+      expect(Number(teo)).toBeGreaterThan(0);
+      expect(Number(att)).toBeGreaterThan(0);
+      expect(Number(dist)).toBeGreaterThan(0);
+      expect(compact(hp)).toBeGreaterThan(0);
+      // La folla che arriva non può superare quella che ha finito il livello.
+      expect(Number(att)).toBeLessThanOrEqual(Number(teo));
+      expect(Number(dist)).toBeLessThanOrEqual(Number(att));
+    }
+
+    // I livelli sono in ordine, senza buchi.
+    expect(parsed.map((match) => Number(match[1]))).toEqual(
+      Array.from({ length: levels }, (_, i) => i + 1)
+    );
+  });
+
+  test('durate positive e delta coerenti con le durate', () => {
+    const parsed = rows(out, DURATION_ROW);
+    expect(parsed).toHaveLength(levels);
+
+    for (const match of parsed) {
+      const [, , base, att, deltaAtt, lost, dist, deltaDist] = match;
+      const baseSeconds = Number(base);
+      const attSeconds = Number(att);
+
+      expect(baseSeconds).toBeGreaterThan(0);
+      // Lo scenario "attento" non deve mai perdere: se lo facesse, la riga
+      // conterrebbe "perso" e questa asserzione cadrebbe.
+      expect(attSeconds).toBeGreaterThan(0);
+      expect(deltaAtt).toMatch(/^[+-]\d+\.\d%$/);
+      // Le durate sono stampate a 2 decimali, il delta a 1: tolleranza 0,2.
+      expect(Math.abs(percent(deltaAtt) - (attSeconds / baseSeconds - 1) * 100)).toBeLessThanOrEqual(
+        0.2
+      );
+
+      if (dist !== undefined) {
+        const distSeconds = Number(dist);
+        expect(distSeconds).toBeGreaterThan(0);
+        expect(
+          Math.abs(percent(deltaDist) - (distSeconds / baseSeconds - 1) * 100)
+        ).toBeLessThanOrEqual(0.2);
+      } else {
+        // Sconfitta: niente durata, ma il boss doveva avere HP residui.
+        const left = Number(lost);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(left).toBeLessThan(100);
+        expect(deltaDist).toBe('—');
+      }
+    }
+  });
+
+  test('sconfitte solo dove la folla può azzerarsi', () => {
+    expect(out).toMatch(/Scontri persi: attento 0\/14 · distratto \d+\/14/);
+  });
+
+  test('margini di barili e orde restano positivi', () => {
+    const barrels = out.match(/margine minimo (\d+(?:\.\d+)?) s/);
+    const hordes = out.match(/capacità minima (\d+(?:\.\d+)?)× l'orda/);
+
+    expect(barrels).not.toBeNull();
+    expect(hordes).not.toBeNull();
+    expect(Number(barrels[1])).toBeGreaterThan(0);
+    expect(Number(hordes[1])).toBeGreaterThanOrEqual(1);
+  });
+
+  test('le medie degli esponenti crescono con l’esponente', () => {
+    const parsed = rows(out, EXPONENT_ROW);
+    expect(parsed).toHaveLength(4);
+    expect(parsed.map((match) => Number(match[1]))).toEqual([0.8, 0.85, 0.9, 1]);
+
+    // Colonne: teorico (2,3), attento (4,5), distratto (6,7).
+    for (const offset of [2, 4, 6]) {
+      const means = parsed.map((match) => Number(match[offset]));
+      const lost = parsed.map((match) => Number(match[offset + 1]));
+
+      for (let i = 1; i < means.length; i += 1) {
+        expect(means[i]).toBeGreaterThan(means[i - 1]);
+        expect(lost[i]).toBeGreaterThanOrEqual(lost[i - 1]);
+      }
+    }
+  });
+});

@@ -11,8 +11,54 @@ import * as THREE from '../vendor/three.module.js';
 import { LabelSprite } from './utils.js';
 
 /** Un'operazione è positiva se aumenta (o moltiplica) la folla. */
-function isPositive(op) {
+export function isPositive(op) {
   return op.kind === 'add' || op.kind === 'addPercent' || op.kind === 'mul';
+}
+
+/**
+ * Applica un'operazione al numero di soldati: è la matematica dei pannelli,
+ * condivisa con `Game.applyOperation` e con la simulazione di bilanciamento
+ * (`tools/balance-sim.js`), così gioco e strumenti non possono divergere.
+ *
+ * `run` fornisce i bonus delle reliquie (più generosi sui guadagni: +20% e +3
+ * fissi); senza `run` resta un pannello senza reliquie. Non applica i limiti
+ * della folla: quelli restano a `Crowd.setCount`, che è l'unico punto in cui
+ * il conteggio diventa uno stato di gioco.
+ */
+export function applyOperation(operation, count, run = {}) {
+  const recruitMul = run.recruitMul ?? 1;
+  const panelBonus = run.panelBonus ?? 0;
+  let next = count;
+
+  switch (operation.kind) {
+    case 'add':
+      next = count + operation.value;
+      break;
+    case 'sub':
+      next = count - operation.value;
+      break;
+    case 'addPercent':
+      next = count * (1 + operation.value / 100);
+      break;
+    case 'subPercent':
+      next = count * (1 - operation.value / 100);
+      break;
+    case 'mul':
+      next = count * operation.value;
+      break;
+    case 'div':
+      next = Math.floor(count / operation.value);
+      break;
+    default:
+      break;
+  }
+
+  // Reliquie: i guadagni dei pannelli diventano più generosi (+20%, +3 fissi).
+  if (next > count) {
+    next = count + (next - count) * recruitMul + panelBonus;
+  }
+
+  return next;
 }
 
 export function formatOperation(op) {

@@ -7,9 +7,18 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { CONFIG } from '../docs/src/config.js';
-import { levelDurability } from '../docs/src/balance.js';
+import {
+  barrelHp,
+  bossHp,
+  carriedCrowd,
+  crowdDps,
+  fireDamage,
+  relicStartBonus,
+  shotsPerSecond,
+} from '../docs/src/balance.js';
+import { applyOperation } from '../docs/src/panels.js';
 import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
-import { formatCompact, mulberry32 } from '../docs/src/utils.js';
+import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
 
 describe('formatCompact', () => {
   test('sotto 1000 il numero resta identico', () => {
@@ -48,31 +57,126 @@ describe('formatCompact', () => {
   });
 });
 
-describe('levelDurability', () => {
-  const { hpEarlyGrowth, hpEarlyLevels, hpGrowthPerLevel } = CONFIG.balance;
-  const early = 1 + hpEarlyGrowth;
-  const growth = 1 + hpGrowthPerLevel;
-
-  test('il livello 1 vale 1: i valori originali non cambiano', () => {
-    expect(levelDurability(1)).toBe(1);
+describe('formatHpPercent', () => {
+  test('etichette corte: da 100% a 1%, 0% solo a barile distrutto', () => {
+    expect(formatHpPercent(52, 52)).toBe('100%');
+    expect(formatHpPercent(26, 52)).toBe('50%');
+    expect(formatHpPercent(1, 1000)).toBe('1%');
+    expect(formatHpPercent(0, 52)).toBe('0%');
+    expect(formatHpPercent(120, 100)).toBe('100%');
+    expect(formatHpPercent(52, 0)).toBe('0%');
   });
 
-  test('cresce a ogni livello', () => {
-    for (let level = 2; level <= 20; level += 1) {
-      expect(levelDurability(level)).toBeGreaterThan(levelDurability(level - 1));
+  test('mai suffissi compatti sulle etichette dei barili', () => {
+    for (const hp of [1, 999, 12000, 131000]) {
+      expect(formatHpPercent(hp, 131000)).toMatch(/^\d{1,3}%$/);
     }
   });
+});
 
-  test('primo tratto: i primi livelli crescono di hpEarlyGrowth', () => {
-    expect(levelDurability(2)).toBeCloseTo(early, 10);
-    expect(levelDurability(1 + hpEarlyLevels)).toBeCloseTo(early ** hpEarlyLevels, 10);
+describe('carriedCrowd', () => {
+  const { carryOverFraction, carryOverRelicMax } = CONFIG.crowd;
+
+  test('porta avanti una frazione della folla finale', () => {
+    expect(carriedCrowd(100)).toBe(Math.round(100 * carryOverFraction));
+    expect(carriedCrowd(100)).toBeGreaterThan(CONFIG.crowd.startCount);
   });
 
-  test('dopo hpEarlyLevels transizioni passa alla crescita di regime', () => {
-    expect(levelDurability(2 + hpEarlyLevels)).toBeCloseTo(
-      early ** hpEarlyLevels * growth,
-      10
+  test('ogni reliquia aggiunge un soldato, fino al tetto', () => {
+    expect(relicStartBonus(0)).toBe(0);
+    expect(relicStartBonus(5)).toBe(5);
+    expect(relicStartBonus(carryOverRelicMax - 1)).toBe(carryOverRelicMax - 1);
+    expect(relicStartBonus(carryOverRelicMax)).toBe(carryOverRelicMax);
+    expect(relicStartBonus(1e6)).toBe(carryOverRelicMax);
+  });
+
+  test('mai sotto il soldato iniziale né sopra il limite della folla', () => {
+    expect(carriedCrowd(0, 0)).toBe(CONFIG.crowd.startCount);
+    expect(carriedCrowd(100, 5)).toBe(carriedCrowd(100) + 5);
+    expect(carriedCrowd(1e9, 1e6)).toBe(CONFIG.crowd.maxCount);
+  });
+});
+
+describe('barrelHp', () => {
+  const { hpPowerExponent } = CONFIG.balance;
+
+  test('la potenza di fuoco della run scala gli HP (default 1 = livello 1)', () => {
+    expect(barrelHp(0.5)).toBe(barrelHp(0.5, 1));
+    expect(barrelHp(0.5, 2)).toBeGreaterThan(barrelHp(0.5, 1));
+  });
+
+  test('cresce come potenza^hpPowerExponent: meno del danno', () => {
+    // Quadruplicare la potenza dà 4^esponente di HP (con 0,8 ~3×), quindi il
+    // tempo di uccisione cala. Le soglie seguono il config, non sono tarate a
+    // mano: cambiare l'esponente non rompe il test.
+    expect(barrelHp(1, 4) / barrelHp(1, 1)).toBeCloseTo(Math.pow(4, hpPowerExponent), 1);
+    expect(barrelHp(1, 4)).toBeLessThan(barrelHp(1, 1) * 4);
+  });
+
+  test('cresce lungo il ponte', () => {
+    expect(barrelHp(1, 1)).toBeGreaterThan(barrelHp(0, 1));
+  });
+});
+
+describe('bossHp', () => {
+  const { hpPowerExponent } = CONFIG.balance;
+
+  test('la potenza di fuoco della run scala gli HP (default 1 = livello 1)', () => {
+    expect(bossHp()).toBe(bossHp(1));
+    expect(bossHp(0.5)).toBeLessThan(bossHp(1));
+  });
+
+  test('la folla allo scontro entra negli HP, con referenceCrowdEnd come riferimento', () => {
+    const base = CONFIG.balance.referenceCrowdEnd;
+    expect(bossHp(1, base)).toBe(bossHp(1));
+    expect(bossHp(1, base * 2)).toBeGreaterThan(bossHp(1, base));
+    // Gli HP seguono il DPS della folla elevato a bossCrowdExponent, non il
+    // numero di soldati: sopra i 48 il danno per colpo sale a scatti.
+    expect(bossHp(1, base * 2) / bossHp(1, base)).toBeCloseTo(
+      Math.pow(crowdDps(base * 2) / crowdDps(base), CONFIG.balance.bossCrowdExponent),
+      1
     );
+  });
+
+  test('cresce come potenza^hpPowerExponent: le build forti accorciano lo scontro', () => {
+    expect(bossHp(4) / bossHp(1)).toBeCloseTo(Math.pow(4, hpPowerExponent), 1);
+    expect(bossHp(4)).toBeLessThan(bossHp(1) * 4);
+  });
+
+  test('durata minima: nessuna build uccide il boss prima di bossMinSeconds', () => {
+    const { bossMinSeconds, bossHitEfficiency } = CONFIG.balance;
+    const crowd = CONFIG.balance.referenceCrowdEnd;
+    const dps = crowdDps(crowd) * 1000;
+    const hp = bossHp(1000);
+
+    // A potenza 1000 il pavimento morde: gli HP valgono almeno il fuoco di
+    // bossMinSeconds e il tempo di uccisione non scende sotto la soglia.
+    expect(hp).toBeGreaterThanOrEqual(
+      Math.floor(dps * bossHitEfficiency * bossMinSeconds)
+    );
+    expect(hp / (dps * bossHitEfficiency)).toBeGreaterThanOrEqual(bossMinSeconds - 0.01);
+  });
+
+  test('il tetto degli HP non taglia la durata minima', () => {
+    const { bossHpMax, bossMinSeconds, bossHitEfficiency } = CONFIG.balance;
+    const crowd = CONFIG.balance.referenceCrowdEnd;
+    const power = 1e5; // qui il pavimento supera il tetto
+    const hp = bossHp(power, crowd);
+    const dps = crowdDps(crowd) * power * bossHitEfficiency;
+
+    expect(hp).toBeGreaterThan(bossHpMax);
+    expect(hp / dps).toBeGreaterThanOrEqual(bossMinSeconds - 0.01);
+  });
+
+  test('la soglia non tocca il livello 1', () => {
+    const { bossSeconds, bossMinSeconds, bossHitEfficiency } = CONFIG.balance;
+    const reference = crowdDps(CONFIG.balance.referenceCrowdEnd);
+    const expected = Math.round(reference * bossSeconds * bossHitEfficiency);
+
+    // Livello 1 (potenza 1, folla di riferimento): resta la formula di sempre,
+    // perché il pavimento è più basso.
+    expect(bossHp(1)).toBe(expected);
+    expect(bossHp(1)).toBeGreaterThan(reference * bossHitEfficiency * bossMinSeconds);
   });
 });
 
@@ -132,5 +236,90 @@ describe('rollChoices', () => {
     expect(choices.every(Boolean)).toBe(true);
     expect(choices.length).toBeLessThanOrEqual(2);
     for (const relic of choices) expect(exclude).not.toContain(relic);
+  });
+});
+
+describe('applyOperation (matematica condivisa con la simulazione)', () => {
+  test('tutte le operazioni, senza reliquie', () => {
+    expect(applyOperation({ kind: 'add', value: 10 }, 100)).toBe(110);
+    expect(applyOperation({ kind: 'sub', value: 5 }, 100)).toBe(95);
+    expect(applyOperation({ kind: 'addPercent', value: 25 }, 100)).toBe(125);
+    expect(applyOperation({ kind: 'subPercent', value: 20 }, 100)).toBe(80);
+    expect(applyOperation({ kind: 'mul', value: 2 }, 100)).toBe(200);
+    expect(applyOperation({ kind: 'div', value: 2 }, 100)).toBe(50);
+  });
+
+  test('i guadagni prendono i bonus delle reliquie, le perdite no', () => {
+    const run = { recruitMul: 1.2, panelBonus: 3 };
+
+    // before + (guadagno × recruitMul) + panelBonus
+    expect(applyOperation({ kind: 'add', value: 10 }, 100, run)).toBe(115);
+    expect(applyOperation({ kind: 'addPercent', value: 25 }, 100, run)).toBe(133);
+    expect(applyOperation({ kind: 'mul', value: 2 }, 100, run)).toBe(223);
+
+    expect(applyOperation({ kind: 'sub', value: 5 }, 100, run)).toBe(95);
+    expect(applyOperation({ kind: 'subPercent', value: 20 }, 100, run)).toBe(80);
+    expect(applyOperation({ kind: 'div', value: 2 }, 100, run)).toBe(50);
+  });
+
+  test('senza run vale un pannello senza reliquie', () => {
+    expect(applyOperation({ kind: 'addPercent', value: 50 }, 40)).toBe(60);
+    expect(applyOperation({ kind: 'mul', value: 2 }, 7, {})).toBe(14);
+  });
+
+  test('non arrotonda né limita: il limite lo mette Crowd.setCount', () => {
+    expect(applyOperation({ kind: 'addPercent', value: 25 }, 10)).toBe(12.5);
+    expect(applyOperation({ kind: 'add', value: 10 }, 0)).toBe(10);
+  });
+
+  test('divisione intera, operazione neutra e tipo sconosciuto', () => {
+    expect(applyOperation({ kind: 'div', value: 2 }, 101)).toBe(50);
+    expect(applyOperation({ kind: 'mul', value: 1 }, 77)).toBe(77);
+    expect(applyOperation({ kind: 'sconosciuta', value: 3 }, 42)).toBe(42);
+  });
+
+  test('un guadagno nullo non attiva i bonus (next > before, non >=)', () => {
+    expect(applyOperation({ kind: 'add', value: 0 }, 50, { panelBonus: 3 })).toBe(50);
+  });
+});
+
+describe('shotsPerSecond e crowdDps (matematica condivisa con Game.volley)', () => {
+  const { fireInterval } = CONFIG.combat;
+  const cap = CONFIG.crowd.maxVisibleSoldiers;
+
+  test('sparano solo i soldati visibili, alla cadenza base', () => {
+    expect(shotsPerSecond(1)).toBeCloseTo(1 / fireInterval, 10);
+    expect(shotsPerSecond(10)).toBeCloseTo(10 / fireInterval, 10);
+    expect(shotsPerSecond(cap * 3)).toBeCloseTo(cap / fireInterval, 10);
+  });
+
+  test('la cadenza delle reliquie moltiplica le salve', () => {
+    expect(shotsPerSecond(24, 1.5)).toBeCloseTo((24 / fireInterval) * 1.5, 10);
+    expect(shotsPerSecond(24, 0.5)).toBeCloseTo(shotsPerSecond(24) * 0.5, 10);
+    expect(shotsPerSecond(0)).toBe(0);
+  });
+
+  test('il DPS è salve × danno per proiettile', () => {
+    for (const count of [1, 12, cap, cap * 2, 200]) {
+      expect(crowdDps(count)).toBeCloseTo(shotsPerSecond(count) * fireDamage(count), 10);
+    }
+    expect(crowdDps(cap)).toBeCloseTo(cap / fireInterval, 10);
+  });
+
+  test('oltre i visibili cresce il danno per colpo, non le salve', () => {
+    const step = CONFIG.combat.extraSoldiersPerDamage;
+
+    expect(fireDamage(cap)).toBe(1);
+    expect(fireDamage(cap + step)).toBe(2);
+    expect(crowdDps(cap + step)).toBeCloseTo((cap / fireInterval) * 2, 10);
+  });
+
+  test('danno e cadenza delle reliquie entrano nel DPS', () => {
+    expect(crowdDps(60, 2)).toBeCloseTo(crowdDps(60) * 2, 10);
+    expect(crowdDps(60, 2, 1.25)).toBeCloseTo(
+      shotsPerSecond(60, 1.25) * fireDamage(60) * 2,
+      10
+    );
+    expect(crowdDps(60, 1, 1.25)).toBeGreaterThan(crowdDps(60));
   });
 });

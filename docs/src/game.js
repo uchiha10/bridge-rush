@@ -13,9 +13,9 @@ import { Effects } from './effects.js';
 import { Level } from './level.js';
 import { createWorld } from './world.js';
 import { DragInput } from './input.js';
-import { formatOperation } from './panels.js';
+import { applyOperation as applyPanelOperation, formatOperation } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
-import { fireDamage } from './balance.js';
+import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
 
 export class Game {
@@ -55,7 +55,6 @@ export class Game {
     this.fireTimer = 0;
     this.boostTimer = 0;
     this.victoryTimer = 0;
-    this.bossFight = false;
 
     this._shotPoint = new THREE.Vector3();
     this._lookTarget = new THREE.Vector3();
@@ -118,14 +117,6 @@ export class Game {
       crowd.position.z = Math.min(this.stopZ, crowd.position.z + this.speed * dt);
     }
 
-    // Inizio scontro con il boss.
-    if (!this.bossFight && this.level.boss?.alive && crowd.position.z >= this.stopZ - 1.5) {
-      this.bossFight = true;
-      this.ui.showBoss();
-      this.ui.setBossHp(this.level.boss.hp, this.level.boss.maxHp);
-      this.ui.hideHint();
-    }
-
     // Bonus fuoco rapido temporaneo.
     if (this.boostTimer > 0) {
       this.boostTimer -= dt;
@@ -135,7 +126,7 @@ export class Game {
     // Salve automatiche: spara ogni soldato visibile.
     this.fireTimer -= dt;
     const boost = this.boostTimer > 0 ? CONFIG.combat.rapidFireMultiplier : 1;
-    const interval = CONFIG.combat.fireInterval / (boost * this.run.fireRateMul);
+    const interval = volleyInterval(this.run.fireRateMul, boost);
 
     if (this.fireTimer <= 0) {
       this.volley();
@@ -202,42 +193,21 @@ export class Game {
   /* Callback degli ostacoli                                             */
   /* ------------------------------------------------------------------ */
 
+  /** Inizio scontro col boss: HUD e via il suggerimento (chiamata da Level). */
+  startBossFight() {
+    this.ui.showBoss();
+    this.ui.hideHint();
+  }
+
   /** Applica l'operazione del pannello (fissa nel tutorial, percentuale poi). */
   applyOperation(operation) {
     if (this.state !== 'playing') return;
 
     const before = this.crowd.count;
-    let next = before;
 
-    switch (operation.kind) {
-      case 'add':
-        next = before + operation.value;
-        break;
-      case 'sub':
-        next = before - operation.value;
-        break;
-      case 'addPercent':
-        next = before * (1 + operation.value / 100);
-        break;
-      case 'subPercent':
-        next = before * (1 - operation.value / 100);
-        break;
-      case 'mul':
-        next = before * operation.value;
-        break;
-      case 'div':
-        next = Math.floor(before / operation.value);
-        break;
-      default:
-        break;
-    }
-
-    // Reliquie: i guadagni dei pannelli diventano più generosi (+20%, +3 fissi).
-    if (next > before) {
-      next = before + (next - before) * this.run.recruitMul + this.run.panelBonus;
-    }
-
-    this.crowd.setCount(next);
+    // La matematica sta in panels.js: la stessa funzione la usa la simulazione
+    // di bilanciamento, così le due non possono divergere.
+    this.crowd.setCount(applyPanelOperation(operation, before, this.run));
     const positive = this.crowd.count >= before;
 
     this.effects.popup(
@@ -372,9 +342,15 @@ export class Game {
       scene: this.scene,
       effects: this.effects,
       number,
+      // Gli HP dei barili seguono il danno reale della run (reliquie comprese),
+      // così durano gli stessi secondi a ogni livello: vedi barrelHp.
+      power: firePower(this.run),
       onPanel: (operation) => this.applyOperation(operation),
       onBarrelDestroyed: (bonus, position) => this.grantBonus(bonus, position),
       onShrinePick: (relic) => this.acquireRelic(relic),
+      // Lo scontro comincia quando Level ingaggia il boss: un solo punto in
+      // cui si decide, con la folla reale di quel momento.
+      onBossEngaged: () => this.startBossFight(),
       onBossDamaged: (hp, maxHp) => this.ui.setBossHp(hp, maxHp),
       onBossDefeated: () => this.handleBossDefeated(),
     });
@@ -382,11 +358,11 @@ export class Game {
     this.stopZ = this.level.bossZ - CONFIG.movement.stopBeforeBoss;
   }
 
-  startLevel(number) {
+  startLevel(number, startCount = CONFIG.crowd.startCount) {
     this.levelNumber = number;
     this.createLevel(number);
 
-    this.crowd.reset(CONFIG.crowd.startCount);
+    this.crowd.reset(startCount);
     this.bullets.reset();
     this.effects.reset();
 
@@ -400,7 +376,6 @@ export class Game {
     this.fireTimer = 0;
     this.boostTimer = 0;
     this.victoryTimer = 0;
-    this.bossFight = false;
     this.state = 'playing';
 
     this.ui.setLevel(number);
@@ -432,8 +407,10 @@ export class Game {
   }
 
   nextLevel() {
-    // Stesso run, livello successivo: reliquie e statistiche restano.
-    this.startLevel(this.levelNumber + 1);
+    // Stesso run, livello successivo: reliquie e statistiche restano e si
+    // porta avanti una parte della folla, più un minimo per ogni reliquia
+    // raccolta (vedi carriedCrowd).
+    this.startLevel(this.levelNumber + 1, carriedCrowd(this.crowd.count, this.relics.length));
   }
 
   /* ------------------------------------------------------------------ */
@@ -482,7 +459,7 @@ export class Game {
       smoothing
     );
 
-    const lookAhead = this.bossFight ? 10 : config.lookAhead;
+    const lookAhead = this.level?.bossEngaged ? 10 : config.lookAhead;
     this._lookTarget.set(
       this.crowd.position.x * 0.8 * pan,
       config.lookHeight,

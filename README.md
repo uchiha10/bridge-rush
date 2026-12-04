@@ -14,12 +14,27 @@ orde e abbatte il boss finale a fasi, colpendo il suo punto debole.
   di una reliquia vale l'effetto pieno del catalogo, le successive una quota via via minore
   (`stackDecay` in `docs/src/config.js`), così accumulare la stessa reliquia non fa esplodere
   il danno rispetto agli HP. Qualche barile "tesoro" ne lascia una.
-  La folla invece riparte dal singolo soldato a ogni livello: la run è la serie di livelli
-  che sopravvive al game over, non la folla. Per compensare le reliquie accumulate boss e
-  barili crescono a due tratti: le prime `hpEarlyLevels` transizioni (dal livello 1 al
-  livello `hpEarlyLevels + 1`) sono più rapide (`hpEarlyGrowth`), perché le reliquie
-  iniziali rendono molto più di quelle avanzate, poi si passa alla crescita di regime
-  (`hpGrowthPerLevel`), tutti in `docs/src/config.js`; il livello 1 resta invariato.
+  La folla non si azzera a ogni livello: si riparte con il 20% (`carryOverFraction`) di quella
+  con cui si è finito il precedente, più un soldato per ogni reliquia raccolta, copie comprese
+  (fino a 30: `carryOverRelicMax`), mai sotto il singolo soldato: la
+  difficoltà sale e ripartire da zero annullava la crescita appena costruita, mentre il bonus
+  delle reliquie tiene conto della build anche quando si arriva con pochi soldati. La run resta
+  la serie di livelli che sopravvive al game over. Per questo boss e barili non crescono di
+  resistenza per livello: i loro HP sono ancorati alla potenza di fuoco della run (danno ×
+  cadenza delle reliquie, vedi `barrelHp` e `bossHp`) elevata a `hpPowerExponent` (0,85):
+  a potenza 1 un barile dura ~2,5 s e il boss ~8 s, mentre le build forti accorciano
+  davvero gli scontri (al livello 14, potenza ~1260: boss ~2,7 s, barile ~0,86 s) invece di
+  annullare il vantaggio delle reliquie di danno. Il boss scala anche con la folla effettiva
+  allo scontro: quando si attiva, `Level` gli ricalcola gli HP con `bossHp(power, crowd)`,
+  rapportandola con esponente `bossCrowdExponent` (0,8) alla folla di riferimento
+  `referenceCrowdEnd` (40), la stessa usata per tarare la durata; il livello 1 usa la folla di
+  riferimento e la potenza 1, quindi il ricalcolo non ne cambia i valori. Senza, il trascinamento portava lo scontro del livello 8 da
+  4,6 s a 0,7 s; con il ricalcolo sta a ~2,6 s e resta un vantaggio. Con la curva per livello, dal 4 in poi i barili diventavano muri
+  indistruttibili e senza reliquie di danno il boss del livello 14 richiedeva ore di fuoco.
+  Il livello 1 resta invariato (potenza 1). Le etichette in mondo di barili e boss mostrano la percentuale di HP
+  residui (`formatHpPercent`, da `100%` a `1%`), non gli HP assoluti: il numero resta corto
+  e leggibile anche quando la folla fa decine di migliaia di danno per proiettile. I
+  valori precisi restano nella barra HP del boss nell'HUD.
 - Ponte largo 11 unità, con tre corsie per i santuari; anche gli attacchi del boss
   coprono tutta la larghezza, quindi non ci sono zone sicure ai bordi.
 
@@ -61,7 +76,8 @@ repo resta libera per script e build future.
 | `docs/src/relics.js`, `docs/src/shrine.js` | Catalogo delle reliquie roguelike e santuari con tre scelte |
 | `docs/src/config.js`, `docs/src/balance.js` | Parametri di gioco e bilanciamento |
 | `server.js` | Server statico locale su `docs/` |
-| `tools/relic-curve.js` | Simulazione ripetibile della curva reliquie/HP (`bun tools/relic-curve.js`) |
+| `tools/relic-curve.js` | Simulazione ripetibile della curva delle reliquie (`bun tools/relic-curve.js`) |
+| `tools/balance-sim.js` | Simulazione con orde e schivate, delta per livello (`bun tools/balance-sim.js`) |
 | `test/math.test.js` | Test della matematica pura (`bun test`) |
 
 ### Misurare la curva delle reliquie
@@ -69,14 +85,56 @@ repo resta libera per script e build future.
 ```sh
 bun tools/relic-curve.js                       # livelli 1-14
 bun tools/relic-curve.js --levels=20
-bun tools/relic-curve.js --decay=0.9 --hp-growth=0.8
+bun tools/relic-curve.js --decay=0.9
 ```
 
 Usa `relics.js`, `balance.js` e `config.js` veri e i santuari generati da `level.js`,
 quindi le offerte sono esattamente quelle della partita (nessun rng separato). A ogni
 santuario prende la reliquia con il guadagno di DPS maggiore e stampa, per livello, DPS
-accumulato, crescita del livello, HP e rapporto tra i due. La simulazione è deterministica;
-senza `--decay`/`--hp-growth` legge i valori dal config.
+accumulato, crescita del livello e HP del boss. La simulazione è deterministica; senza
+`--decay`/`--floor` legge i valori dal config.
+
+### Simulare orde e schivate
+
+```sh
+bun tools/balance-sim.js                # livelli 1-14, scenari teorico/attento/distratto
+bun tools/balance-sim.js --levels=20
+bun tools/balance-sim.js --hp=0.8 --crowd=0.6
+```
+
+Stessa base di `relic-curve.js` (layout, santuari e offerte veri), ma simula la folla che
+arriva davvero al boss: pannelli letti con una certa abilità, barili abbattuti prima del
+contatto, orde affrontate a fuoco automatico, attacchi del boss schivati in una certa
+quota e punto debole compreso (dopo ogni slam il core resta esposto per
+`weakPointDuration` e i colpi che lo centrano fanno ×`weakPointMultiplier`; la quota che
+lo centra è geometrica, raggio del core / raggio del boss, e `--core=0` riporta il
+modello senza punto debole). Il ciclo degli attacchi è quello vero di `boss.js`
+(`attackInterval + telegraph + impactDuration`): senza, il core resterebbe esposto 2 s su
+cicli da 1,2 s, cioè sempre. La tabella "precedente → ciclo → con core" isola i due
+effetti per livello: la colonna `precedente` è il modello con il solo cooldown come
+periodo, `ciclo` aggiunge il periodo vero, `con core` aggiunge il punto debole, `totale`
+è la somma. Il boss ha anche una durata minima (`balance.bossMinSeconds`, 3 s): gli HP
+non scendono sotto quelli che il DPS di ingaggio consumerebbe in quei secondi, così ai
+livelli alti arriva almeno il primo slam e punto debole e schivate contano. Il livello 1
+resta invariato, perché la soglia (228 HP) è sotto i suoi 608. La tabella `Salve
+discrete` rifà lo scontro a colpi veri (salve ogni `fireInterval` diviso la cadenza
+delle reliquie, con la fase della prima provata su tutto l'intervallo) e mostra due
+basi: prima con gli HP tarati a inizio livello, ora con gli HP ricalcolati
+all'ingaggio con la potenza corrente (reliquie del livello comprese, come fa
+`Level.update`). Con la correzione la durata resta 2,63-2,82 s a tutti i livelli
+(Δ entro ±1,7%), nessuno muore prima del primo slam e il core incassa 8-17 salve. Il tetto
+degli HP (`bossHpMax`) limita gli HP di progetto ma non il pavimento: da Lv 15 gli HP
+lo superano (20,6 M a Lv 20) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: muoiono molto prima del contatto,
+quindi la simulazione stampa i soldati persi e il margine minimo (secondi di fuoco per i
+barili, capacità di fuoco rispetto ai nemici per le orde), così il dato resta verificabile
+invece di essere un parametro che non cambia nulla. Con i numeri attuali i pericoli non
+tolgono soldati: la folla di arrivo dipende da pannelli e trascinamento. Le scelte casuali
+entrano come valori attesi, quindi la simulazione è deterministica e i delta per livello
+misurano il sistema, non il seme. Stampa folla al boss e durata dello scontro nei tre
+scenari con il delta rispetto al teorico, gli scontri persi (se la folla si azzera prima
+che il boss cada la riga dice `perso` con gli HP che restavano, invece di una durata
+finta), e la durata media delle vittorie al variare di `hpPowerExponent` (o `--hp`)
+sulle stesse folle di arrivo.
 
 ### Test
 
@@ -85,6 +143,15 @@ bun test
 ```
 
 Coprono la matematica pura, senza DOM né 3D: `formatCompact` (999, 1.000, 999,7 k),
-`levelDurability` (il livello 1 vale 1, poi i due tratti), `stackWeight` (rendimenti
-decrescenti con il minimo) e `rollChoices` (scelte distinte, deterministiche e mai
-`undefined`, anche a catalogo esaurito).
+`formatHpPercent` (etichette di barili e boss da 100% a 1%), `carriedCrowd` e `relicStartBonus`
+(folla e reliquie che passano al livello successivo), `barrelHp` e `bossHp`
+(scalano con la potenza di fuoco della run),
+`stackWeight` (rendimenti decrescenti con il minimo) e `rollChoices` (scelte distinte,
+deterministiche e mai `undefined`, anche a catalogo esaurito). In più bloccano la
+matematica condivisa con la simulazione: `applyOperation` (tutte le operazioni, con e
+senza bonus reliquie, senza arrotondamenti) e `shotsPerSecond`/`crowdDps` (soldati
+visibili, cadenza, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
+non possono divergere in silenzio. Un ultimo test esegue la simulazione come processo
+separato e verifica l'output: niente NaN, durate positive, delta coerenti con le durate,
+sconfitte solo dove la folla può azzerarsi, margini positivi e medie degli esponenti
+monotone.

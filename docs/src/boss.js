@@ -9,7 +9,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatCompact } from './utils.js';
+import { LabelSprite, formatCompact, formatHpPercent } from './utils.js';
 
 export class Boss {
   constructor(parent, { z, hp, effects, onDamage, onDefeated }) {
@@ -93,8 +93,11 @@ export class Boss {
     this.createLaneTelegraphs(parent);
     this.createCore();
 
+    // Etichetta in mondo: percentuale, come i barili. Gli HP assoluti ai
+    // livelli alti arrivano al milione e diventano illeggibili da lontano;
+    // i valori precisi restano nella barra HP dell'HUD.
     this.label = new LabelSprite({ height: 1.0, background: 'rgba(127, 29, 29, 0.94)' });
-    this.labelText = formatCompact(this.hp);
+    this.labelText = formatHpPercent(this.hp, this.maxHp);
     this.label.setText(this.labelText);
     // Un colpo per proiettile: etichetta e barra si aggiornano nel flush di
     // fine frame (flushHud), non a ogni hit.
@@ -227,7 +230,7 @@ export class Boss {
     this.coreTarget = {
       x: 0,
       z: this.z - 1.4,
-      radius: 0.85,
+      radius: CONFIG.boss.weakPointRadius,
       active: false,
       hit: (damage) => this.hitCore(damage),
     };
@@ -260,16 +263,28 @@ export class Boss {
   }
 
   /**
+   * Riscrive gli HP quando il boss viene ingaggiato: la folla con cui si
+   * arriva davvero allo scontro entra nella scala degli HP (vedi bossHp).
+   * Il boss è ancora intatto, quindi hp e maxHp tornano uguali (100%).
+   */
+  setMaxHp(hp) {
+    this.maxHp = Math.max(1, Math.round(hp));
+    this.hp = this.maxHp;
+    this.hpDirty = true;
+  }
+
+  /**
    * Aggiorna etichetta e barra HP con lo stato attuale: la chiama Level una
    * volta per frame, così una salva da 48 colpi non ridisegna il canvas 48
-   * volte né scrive 48 volte nel DOM. Il testo si ridisegna solo quando il
-   * numero compatto cambia ("9,3 k" resta "9,3 k" per molti colpi).
+   * volte né scrive 48 volte nel DOM. Il testo in mondo si ridisegna solo
+   * quando la percentuale intera cambia: molti colpi lo lasciano identico.
+   * I valori assoluti restano nella barra HP dell'HUD, che riceve `onDamage`.
    */
   flushHud() {
     if (!this.hpDirty) return;
     this.hpDirty = false;
 
-    const text = formatCompact(Math.ceil(this.hp));
+    const text = formatHpPercent(this.hp, this.maxHp);
     if (text !== this.labelText) {
       this.labelText = text;
       this.label.setText(text);

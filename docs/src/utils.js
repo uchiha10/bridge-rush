@@ -74,6 +74,17 @@ export function formatCompact(value) {
   return sign + String(abs);
 }
 
+/**
+ * Percentuale di HP residui per le etichette dei barili: 100%…1%, 0% solo a
+ * barile distrutto. Gli HP assoluti arrivavano a "131 k" mentre i proiettili
+ * facevano qualche decina di danno; la percentuale resta corta e leggibile a
+ * ogni livello. Arrotonda per eccesso: un barile vivo non scende mai a 0%.
+ */
+export function formatHpPercent(hp, maxHp) {
+  if (!(maxHp > 0) || hp <= 0) return '0%';
+  return `${clamp(Math.ceil((hp / maxHp) * 100), 1, 100)}%`;
+}
+
 const FONT_STACK = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
 
 function roundRect(ctx, x, y, w, h, r) {

@@ -19,10 +19,49 @@ export function fireDamage(count) {
   );
 }
 
-/** DPS teorico della folla, senza il bonus fuoco rapido. */
-export function crowdDps(count) {
+/**
+ * Salve al secondo: sparano solo i soldati visibili, una salva ogni
+ * `fireInterval` diviso la cadenza delle reliquie (e il fuoco rapido, se
+ * attivo). È la stessa formula di `Game.volley`, condivisa perché la
+ * simulazione non ne abbia una propria.
+ */
+export function shotsPerSecond(count, fireRateMul = 1) {
   const shooters = Math.min(count, CONFIG.crowd.maxVisibleSoldiers);
-  return (shooters / CONFIG.combat.fireInterval) * fireDamage(count);
+  return (shooters / CONFIG.combat.fireInterval) * fireRateMul;
+}
+
+/** Secondi tra una salva e la successiva (fuoco rapido compreso). */
+export function volleyInterval(fireRateMul = 1, boost = 1) {
+  return CONFIG.combat.fireInterval / (boost * fireRateMul);
+}
+
+/** DPS teorico della folla, senza il bonus fuoco rapido. */
+export function crowdDps(count, damageMul = 1, fireRateMul = 1) {
+  return shotsPerSecond(count, fireRateMul) * fireDamage(count) * damageMul;
+}
+
+/**
+ * Potenza di fuoco della run: danno per colpo × cadenza delle reliquie.
+ *
+ * È la grandezza con cui si sparano i colpi e su cui si tarano gli HP di boss e
+ * barili: tenerla in un punto solo evita che le due basi divergano (era il caso
+ * di boss e barili tarati sulla potenza di inizio livello mentre il DPS cresceva
+ * dentro il livello).
+ */
+export function firePower(stats) {
+  return stats.damageMul * stats.fireRateMul;
+}
+
+/**
+ * Potenza con cui si tarano gli HP del boss all'ingaggio: quella corrente della
+ * run (reliquie del livello comprese), tranne al livello 1, che resta sulla
+ * potenza di inizio livello e quindi sui valori di sempre.
+ *
+ * È qui e non in `Level` perché la usa anche la simulazione: una regola sola,
+ * così le due non possono divergere.
+ */
+export function bossEngagePower(level, startPower, run) {
+  return level > 1 && run ? firePower(run) : startPower;
 }
 
 /**
@@ -35,47 +74,118 @@ export function referenceCrowd(progress) {
 }
 
 /**
- * Resistenza dei bersagli per livello: composta, 1 al livello 1 (valori
- * invariati). Con le reliquie che restano nella run il DPS del giocatore
- * cresce molto in fretta, quindi gli HP devono crescere almeno altrettanto.
+ * Soldati che le reliquie aggiungono all'inizio del livello successivo: uno
+ * per ogni reliquia raccolta (copie comprese), al massimo `carryOverRelicMax`.
+ *
+ * Il conteggio è totale e non per tipo: con una copia che vale quanto una
+ * reliquia nuova la distribuzione tra i tipi non cambia il bonus, quindi non
+ * serve tenerne traccia: `relics` è il numero di reliquie raccolte nella run
+ * (`relics.length`), copie comprese. Il valore per reliquia è fisso a 1: si
+ * regola solo il tetto, non due numeri che devono restare coerenti.
  */
-export function levelDurability(level) {
-  const { hpGrowthPerLevel, hpEarlyGrowth, hpEarlyLevels } = CONFIG.balance;
-  const steps = Math.max(0, level - 1);
-  // I primi livelli crescono più in fretta (hpEarlyGrowth): le reliquie dei
-  // primi santuari moltiplicano il DPS molto più di quelle avanzate, che
-  // subiscono i rendimenti decrescenti. Senza questa correzione i livelli
-  // 4-6 restano più facili del primo.
-  const early = Math.min(steps, hpEarlyLevels);
-  const late = steps - early;
-  return Math.pow(1 + hpEarlyGrowth, early) * Math.pow(1 + hpGrowthPerLevel, late);
+export function relicStartBonus(relics = 0) {
+  const { carryOverRelicMax } = CONFIG.crowd;
+  return Math.min(Math.max(0, relics), carryOverRelicMax);
 }
 
-/** HP di un barile per una durata obiettivo alla folla di riferimento. */
-export function barrelHp(progress, level) {
+/**
+ * Soldati con cui si comincia il livello successivo: una frazione della folla
+ * con cui si è finito il precedente (CONFIG.crowd.carryOverFraction) più il
+ * bonus delle reliquie (`relicStartBonus`). Così si riparte con qualcosa di
+ * solido anche se si arriva con pochi soldati. Il risultato resta tra
+ * `startCount` e `maxCount`.
+ */
+export function carriedCrowd(count, relics = 0) {
+  const { carryOverFraction, startCount, maxCount } = CONFIG.crowd;
+  const fromCrowd = Math.round(Math.max(0, count) * carryOverFraction);
+  return clamp(Math.round(fromCrowd + relicStartBonus(relics)), startCount, maxCount);
+}
+
+/**
+ * HP di un barile per una durata obiettivo alla folla di riferimento.
+ *
+ * `power` è la potenza di fuoco della run (danno × cadenza delle reliquie):
+ * gli HP devono crescere con il danno che i proiettili fanno davvero,
+ * altrimenti il barile che al livello 1 muore in 2,5 s diventa un muro
+ * indistruttibile appena la curva composta per livello supera il DPS della
+ * folla (dal livello 4 servivano decine di secondi di fuoco). Ancorati alla
+ * potenza della run, i barili restano ~2,5 s di fuoco a ogni livello e
+ * l'etichetta mostra numeri confrontabili con il danno dei proiettili.
+ * L'esponente (`hpPowerExponent`, 0,85) fa crescere gli HP meno del danno:
+ * le build forti abbattono i barili più in fretta invece di annullare il
+ * vantaggio delle reliquie. Con `power` 1 (livello 1) i valori sono quelli
+ * di sempre.
+ */
+export function barrelHp(progress, power = 1) {
   const {
     barrelSeconds,
     barrelHitEfficiency,
     barrelHpMin,
     barrelHpMax,
+    hpPowerExponent,
   } = CONFIG.balance;
   const hp =
     crowdDps(referenceCrowd(progress)) *
     barrelSeconds *
     barrelHitEfficiency *
-    levelDurability(level);
+    Math.pow(Math.max(0.001, power), hpPowerExponent);
 
   return Math.round(clamp(hp, barrelHpMin, barrelHpMax));
 }
 
-/** HP del boss per una durata obiettivo alla folla di fine livello. */
-export function bossHp(level) {
-  const { bossSeconds, bossHitEfficiency, bossHpMin, bossHpMax } = CONFIG.balance;
+/**
+ * HP del boss per una durata obiettivo alla folla di fine livello.
+ *
+ * Come i barili, `power` è la potenza di fuoco della run (danno × cadenza
+ * delle reliquie): gli HP devono crescere con il danno che i proiettili fanno
+ * davvero. Con la sola curva per livello il boss del 14 arrivava a 1,63 M di
+ * HP mentre una build senza reliquie di danno gli faceva ~80 DPS: ore di
+ * fuoco, cioè uno scontro impossibile. Ancorato alla potenza della run lo
+ * scontro resta ~8 s a ogni livello e con qualsiasi build; il livello 1
+ * (potenza 1) mantiene i valori di sempre. Come i barili usa `hpPowerExponent`:
+ * con 1 gli HP crescevano quanto il danno e lo scontro durava uguale per
+ * tutte le build; con 0,85 una build da potenza 1000 lo accorcia di ~2,8 volte.
+ */
+export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
+  const {
+    bossSeconds,
+    bossMinSeconds,
+    bossHitEfficiency,
+    bossHpMin,
+    bossHpMax,
+    hpPowerExponent,
+    bossCrowdExponent,
+    referenceCrowdEnd,
+  } = CONFIG.balance;
+  // `crowd` è la folla EFFETTIVA al momento dello scontro (Level la passa
+  // quando il boss si attiva), rapportata alla folla di riferimento con cui si
+  // tara la durata (`referenceCrowd` a fine ponte): al livello 1 il fattore
+  // resta 1 e i valori sono quelli di sempre. Senza questo, il trascinamento
+  // portava 5-6 volte i soldati e il boss diventava istantaneo; l'esponente
+  // compensa solo in parte, così arrivare in tanti resta un vantaggio.
+  const reference = crowdDps(referenceCrowdEnd);
+  const crowdScale = Math.pow(
+    crowdDps(Math.max(1, crowd)) / reference,
+    bossCrowdExponent
+  );
   const hp =
-    crowdDps(referenceCrowd(1)) *
+    reference *
     bossSeconds *
     bossHitEfficiency *
-    levelDurability(level);
+    Math.pow(Math.max(0.001, power), hpPowerExponent) *
+    crowdScale;
 
-  return Math.round(clamp(hp, bossHpMin, bossHpMax));
+  // Pavimento sul tempo di fuoco: con una build forte e tanta folla il boss
+  // moriva prima del primo slam, quindi punto debole e attacchi non entravano
+  // mai in gioco. Gli HP non scendono sotto quelli che il DPS di ingaggio
+  // consumerebbe in `bossMinSeconds`. Al livello 1 la soglia è 228 HP contro
+  // 608, quindi i suoi valori restano identici.
+  const floor = crowdDps(crowd) * power * bossHitEfficiency * bossMinSeconds;
+
+  // Il pavimento si applica DOPO il tetto: `bossHpMax` limita gli HP di
+  // progetto, non la durata minima. Prima il clamp tagliava la soglia da Lv 15
+  // in su (5 M fissi con la potenza che cresceva ancora), riportando lo scontro
+  // a 2,2 s e poi a 1,2 s con zero salve sul core.
+  const tuned = clamp(hp, bossHpMin, bossHpMax);
+  return Math.round(Math.max(tuned, floor));
 }
