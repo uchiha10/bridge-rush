@@ -85,20 +85,35 @@ export class Enemy {
 }
 
 export class Horde {
-  constructor(parent, { z, count, spreadX, spreadZ, rng }) {
+  constructor(parent, { z, count, spreadX, spreadZ, rng, flank = false }) {
     this.z = z;
     this.activated = false;
     this.enemies = [];
+    // Orda laterale: i nemici partono da fuori il ponte e convergono ai fianchi
+    // della folla. Il fuoco va dritto lungo Z, quindi chi arriva di lato buca
+    // la prima raffica e obbliga a spostarsi.
+    this.flank = flank;
+
+    const halfDeck = CONFIG.bridge.deckWidth / 2;
 
     for (let i = 0; i < count; i += 1) {
-      const row = Math.floor(i / 4);
-      const column = i % 4;
-      const x =
-        (column - 1.5) * (spreadX / 2) + (rng() - 0.5) * 0.7;
+      const row = Math.floor(i / (flank ? 2 : 4));
+      const column = i % (flank ? 2 : 4);
       const enemyZ = z + row * spreadZ + (rng() - 0.5) * 0.6;
-      // Le orde restano dentro il ponte, che ora è più largo.
-      const limit = CONFIG.bridge.deckWidth / 2 - 1.2;
-      this.enemies.push(new Enemy(parent, clamp(x, -limit, limit), enemyZ));
+
+      let x;
+      if (flank) {
+        // Fuori dal bordo, alternati a destra e a sinistra.
+        const side = column === 0 ? -1 : 1;
+        x = side * (halfDeck + 1.4 + rng() * 2.4);
+      } else {
+        x = (column - 1.5) * (spreadX / 2) + (rng() - 0.5) * 0.7;
+        // Le orde frontali restano dentro il ponte.
+        const limit = halfDeck - 1.2;
+        x = clamp(x, -limit, limit);
+      }
+
+      this.enemies.push(new Enemy(parent, x, enemyZ));
     }
   }
 
@@ -123,7 +138,7 @@ export class Horde {
 
         if (distance < crowd.radius + 0.55) {
           enemy.kill();
-          game.damageCrowd(1, enemy.group.position, '-1');
+          game.damageCrowd(1, enemy.group.position, '-1', 'orda');
         }
       }
       enemy.update(dt, elapsed);

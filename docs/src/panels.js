@@ -1,18 +1,54 @@
 /**
  * panels.js — Coppie di pannelli matematici affiancati.
  *
- * Blu  = operazione positiva (+25%, ×2, ...)
- * Rosso = operazione negativa (-20%, ÷2, ...)
- * Quando la folla attraversa la coppia, si applica UNA sola operazione
- * (quella del lato in cui si trova il centro folla) e la coppia si spegne,
- * così non si può attivare due volte.
+ * Ogni coppia è una SCELTA fra due guadagni diversi, non fra un premio e una
+ * punizione: una percentuale (blu) e una quantità fissa (verde). La percentuale
+ * cresce con la folla, la quantità fissa no (cresce con il livello): con pochi
+ * soldati conviene la seconda, con una folla grande la prima. Il lato non è
+ * fisso, quindi vanno letti i cartelli.
+ *
+ * La prima coppia del livello 1 resta "premio contro punizione" (+10 / −5): il
+ * pannello rosso si impara una volta sola e poi non compare più, invece di
+ * essere un lato che nessuno sceglie mai.
+ *
+ * Quando la folla attraversa la coppia, si applica UNA sola operazione (quella
+ * del lato in cui si trova il centro folla) e la coppia si spegne, così non si
+ * può attivare due volte.
  */
 import * as THREE from '../vendor/three.module.js';
+import { CONFIG } from './config.js';
 import { LabelSprite } from './utils.js';
 
 /** Un'operazione è positiva se aumenta (o moltiplica) la folla. */
 export function isPositive(op) {
   return op.kind === 'add' || op.kind === 'addPercent' || op.kind === 'mul';
+}
+
+/**
+ * "Tono" del pannello: decide colore e sfondo dell'etichetta. Non è più
+ * buono/cattivo, perché in una coppia i due lati sono entrambi guadagni: il
+ * colore dice DI CHE TIPO è il guadagno (percentuale, quantità fissa) oppure
+ * che è una perdita (solo la coppia tutorial).
+ */
+export function panelTone(op) {
+  if (!isPositive(op)) return 'loss';
+  return op.kind === 'add' ? 'flat' : 'percent';
+}
+
+const TONES = {
+  percent: { fill: '#3b82f6', edge: '#bfdbfe', label: 'rgba(37, 99, 235, 0.94)' },
+  flat: { fill: '#22c55e', edge: '#bbf7d0', label: 'rgba(22, 163, 74, 0.94)' },
+  loss: { fill: '#ef4444', edge: '#fecaca', label: 'rgba(220, 38, 38, 0.94)' },
+};
+
+/**
+ * Soldati della quantità fissa di un pannello, al livello dato. Cresce con il
+ * livello: se restasse costante, appena la folla supera qualche decina la
+ * percentuale sarebbe sempre la scelta giusta e il dilemma sparirebbe.
+ */
+export function flatPanelValue(level) {
+  const { base, perLevel } = CONFIG.panels.flat;
+  return Math.round(base + perLevel * Math.max(0, level - 1));
 }
 
 /**
@@ -95,21 +131,19 @@ export class PanelPair {
     parent.add(this.group);
 
     const panelWidth = width / 2 - 0.12;
-    // Il colore segue il segno dell'operazione, non il lato: il pannello
-    // positivo resta blu anche quando si trova a destra.
-    this.createPanel(-width / 4, panelWidth, leftOp, isPositive(leftOp));
-    this.createPanel(width / 4, panelWidth, rightOp, isPositive(rightOp));
+    this.createPanel(-width / 4, panelWidth, leftOp);
+    this.createPanel(width / 4, panelWidth, rightOp);
   }
 
-  createPanel(x, width, op, isGood) {
-    const color = isGood ? '#3b82f6' : '#ef4444';
+  createPanel(x, width, op) {
+    const tone = TONES[panelTone(op)];
     const panelHeight = this.height;
 
     const material = new THREE.MeshStandardMaterial({
-      color,
+      color: tone.fill,
       transparent: true,
       opacity: 0.34,
-      emissive: color,
+      emissive: tone.fill,
       emissiveIntensity: 0.55,
       roughness: 0.25,
       metalness: 0.1,
@@ -124,7 +158,7 @@ export class PanelPair {
 
     // Cornice luminosa (alto, basso e bordo interno)
     const edgeMaterial = new THREE.MeshStandardMaterial({
-      color: isGood ? '#bfdbfe' : '#fecaca',
+      color: tone.edge,
       transparent: true,
       opacity: 0.9,
       roughness: 0.4,
@@ -145,7 +179,7 @@ export class PanelPair {
 
     const label = new LabelSprite({
       height: 0.88,
-      background: isGood ? 'rgba(37, 99, 235, 0.94)' : 'rgba(220, 38, 38, 0.94)',
+      background: tone.label,
     });
     label.setText(formatOperation(op));
     label.position.set(x, panelHeight * 0.56, -0.24);

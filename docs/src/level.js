@@ -7,13 +7,13 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { PanelPair } from './panels.js';
+import { PanelPair, flatPanelValue } from './panels.js';
 import { Barrel } from './barrels.js';
 import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { Boss } from './boss.js';
-import { barrelHp, bossEngagePower, bossHp } from './balance.js';
+import { barrelHp, barrelHpForCrowd, bossEngagePower, bossHp } from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
 export class Level {
@@ -28,6 +28,7 @@ export class Level {
     onBossEngaged,
     onBossDamaged,
     onBossDefeated,
+    onWeakPoint,
   }) {
     // Tutto il livello vive in un unico gruppo: creazione, rimozione e
     // pulizia delle risorse si riducono a un solo oggetto.
@@ -45,6 +46,7 @@ export class Level {
     this.onBossEngaged = onBossEngaged;
     this.onBossDamaged = onBossDamaged;
     this.onBossDefeated = onBossDefeated;
+    this.onWeakPoint = onWeakPoint;
 
     this.rng = mulberry32(1337 + number * 977);
     this.panels = [];
@@ -105,7 +107,6 @@ export class Level {
         z += randRange(this.rng, cfg.panels.minGap, cfg.panels.maxGap);
       } else if (type === 'barrel') {
         this.addBarrel(z, width);
-        if (this.rng() < 0.28) this.addBarrel(z + 2.6, width);
         z += randRange(this.rng, cfg.barrels.minGap, cfg.barrels.maxGap);
       } else {
         this.addHorde(z);
@@ -122,21 +123,38 @@ export class Level {
       effects: this.effects,
       onDamage: this.onBossDamaged,
       onDefeated: this.onBossDefeated,
+      onWeakPoint: this.onWeakPoint,
     });
   }
 
   addPanelPair(z, width, tutorial = false) {
-    const good = tutorial ? { kind: 'add', value: 10 } : pick(this.rng, CONFIG.panels.good);
-    const bad = tutorial ? { kind: 'sub', value: 5 } : pick(this.rng, CONFIG.panels.bad);
-    // Il lato buono si alterna: bisogna leggere i cartelli, non correre a sinistra.
-    const goodOnLeft = this.rng() < 0.5;
+    const cfg = CONFIG.panels;
+    let leftOp;
+    let rightOp;
+
+    if (tutorial) {
+      // Prima coppia: +10 contro −5, cioè premio contro punizione. È l'unica
+      // coppia con un lato rosso, e serve solo a imparare che il rosso è un
+      // costo.
+      leftOp = cfg.tutorial.good;
+      rightOp = cfg.tutorial.bad;
+    } else {
+      // Percentuale contro quantità fissa: la scelta si risolve con il
+      // conteggio che si ha addosso in quel momento. Il lato si alterna, così
+      // non c'è un lato da prendere a memoria.
+      const percent = pick(this.rng, cfg.percent);
+      const flat = { kind: 'add', value: flatPanelValue(this.number) };
+      const percentOnLeft = this.rng() < 0.5;
+      leftOp = percentOnLeft ? percent : flat;
+      rightOp = percentOnLeft ? flat : percent;
+    }
 
     const pair = new PanelPair(this.root, {
       z,
       width,
-      height: CONFIG.panels.height,
-      leftOp: goodOnLeft ? good : bad,
-      rightOp: goodOnLeft ? bad : good,
+      height: cfg.height,
+      leftOp,
+      rightOp,
     });
 
     this.panels.push(pair);
@@ -158,13 +176,31 @@ export class Level {
     this.shrines.push(shrine);
   }
 
+  /**
+   * Un barile, oppure uno sbarramento: con una certa probabilità due barili
+   * affiancati sullo stesso lato, che chiudono metà ponte e obbligano a
+   * passare dall'altra parte.
+   */
   addBarrel(z, width) {
+    const cfg = CONFIG.barrels;
+
+    if (this.rng() < cfg.barricadeChance) {
+      const side = this.rng() < 0.5 ? -1 : 1;
+      const edge = side * (width / 2 - 1.5);
+      this.createBarrel(z, edge);
+      this.createBarrel(z, edge - side * cfg.barricadeSpread);
+      return;
+    }
+
+    this.createBarrel(z, randRange(this.rng, -width / 2 + 1.3, width / 2 - 1.3));
+  }
+
+  createBarrel(z, x) {
     const cfg = CONFIG.barrels;
     // HP dalla durata obiettivo, con una piccola variazione per non avere
     // barili tutti identici.
     const targetHp = barrelHp(z / CONFIG.bridge.length, this.power);
     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
-    const x = randRange(this.rng, -width / 2 + 1.3, width / 2 - 1.3);
     // Barile "tesoro" raro: al posto del solito bonus lascia una reliquia.
     const roll = this.rng();
     const bonus =
@@ -173,18 +209,32 @@ export class Level {
         : roll < cfg.relicChance + cfg.rapidFireChance
           ? { kind: 'rapidFire' }
           : { kind: 'soldiers', value: cfg.bonusSoldiers };
+    // Barili corazzati: non colpibili da lontano, la corazza si apre solo
+    // quando la folla è dentro `armorDistance`. Dal livello 2: al primo la
+    // folla è ancora sotto la consistenza di riferimento e un contatto
+    // costerebbe una fetta di soldati mentre si sta imparando.
+    const armor = this.number >= 2 && this.rng() < cfg.armorChance ? cfg.armorDistance : 0;
 
-    const barrel = new Barrel(this.root, {
-      z,
-      x,
-      hp,
-      bonus,
-      effects: this.effects,
-      radius: cfg.radius,
-      onDestroyed: this.onBarrelDestroyed,
-    });
-
-    this.barrels.push(barrel);
+    this.barrels.push(
+      new Barrel(this.root, {
+        z,
+        x,
+        hp,
+        bonus,
+        armor,
+        // Corazzato: gli HP si ricalcolano sulla folla presente all'apertura
+        // (come il boss all'ingaggio), altrimenti con una folla grande il
+        // barile morirebbe nei pochi istanti della finestra.
+        armorHp:
+          armor > 0
+            ? (crowdCount) =>
+                barrelHpForCrowd(z / CONFIG.bridge.length, this.power, crowdCount)
+            : null,
+        effects: this.effects,
+        radius: cfg.radius,
+        onDestroyed: this.onBarrelDestroyed,
+      })
+    );
   }
 
   addHorde(z) {
@@ -200,6 +250,9 @@ export class Level {
       spreadX: cfg.spreadX,
       spreadZ: cfg.spreadZ,
       rng: this.rng,
+      // Dai livelli indicati in config alcune orde arrivano da fuori il ponte:
+      // convergono di lato, dove il fuoco frontale non le copre subito.
+      flank: this.number >= cfg.flankFromLevel && this.rng() < cfg.flankChance,
     });
 
     this.hordes.push(horde);
@@ -224,7 +277,9 @@ export class Level {
 
     // --- Barili: schiacciati se la folla li tocca.
     for (const barrel of this.barrels) {
-      barrel.update(dt, elapsed);
+      // La folla serve alla corazza: si apre avvicinandosi, e a quel punto gli
+      // HP si ritarano sulla sua consistenza (vedi armorHp).
+      barrel.update(dt, elapsed, crowd.position.z, crowd.count);
       if (!barrel.alive) continue;
 
       const nearZ =
@@ -233,12 +288,16 @@ export class Level {
         Math.abs(barrel.x - crowd.position.x) < crowd.radius + CONFIG.barrels.radius;
 
       if (nearZ && nearX) {
-        // Danno da contatto: gli HP residui del barile, con il tetto di
-        // CONFIG.barrels.trampleFraction sulla folla (almeno 1 soldato).
-        const cap = Math.max(1, Math.ceil(crowd.count * CONFIG.barrels.trampleFraction));
-        const lost = Math.min(barrel.hp, cap);
+        // Danno da contatto: una frazione della folla proporzionale agli HP
+        // rimasti (almeno 1 soldato). Un barile indebolito fa meno male, e uno
+        // intatto non azzera la run perché la frazione ha un tetto.
+        const ratio = barrel.hp / barrel.maxHp;
+        const lost = Math.max(
+          1,
+          Math.ceil(crowd.count * CONFIG.barrels.trampleFraction * ratio)
+        );
         barrel.destroy(false); // nessun bonus: è stato travolto
-        game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${formatCompact(lost)}`);
+        game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${formatCompact(lost)}`, 'barile');
       }
     }
 
@@ -247,8 +306,10 @@ export class Level {
       shrine.update(dt, elapsed, crowd.position.z);
 
       if (previousZ < shrine.z && crowd.position.z >= shrine.z) {
-        const relic = shrine.consume(crowd.position.x);
-        if (relic) this.onShrinePick?.(relic);
+        const choice = shrine.consume(crowd.position.x);
+        // Anche il prezzo (patto) arriva da qui: la scelta è una sola, con il
+        // suo costo eventuale. Vedi CONFIG.shrines.pactCost.
+        if (choice) this.onShrinePick?.(choice.relic, choice.cost);
       }
     }
 

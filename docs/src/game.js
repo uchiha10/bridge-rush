@@ -12,7 +12,9 @@ import { BulletPool } from './projectiles.js';
 import { Effects } from './effects.js';
 import { Level } from './level.js';
 import { createWorld } from './world.js';
-import { DragInput } from './input.js';
+import { DragInput, KeyInput } from './input.js';
+import { GameAudio } from './audio.js';
+import { readBest, writeBest } from './storage.js';
 import { applyOperation as applyPanelOperation, formatOperation } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
 import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
@@ -22,6 +24,9 @@ export class Game {
   constructor({ canvas, ui }) {
     this.canvas = canvas;
     this.ui = ui;
+    // Audio procedurale: il contesto WebAudio nasce al primo gesto dell'utente
+    // (vedi audio.js), quindi qui c'è solo lo stato.
+    this.audio = new GameAudio();
 
     /* ---------------------------- rendering --------------------------- */
     this.renderer = new THREE.WebGLRenderer({
@@ -55,6 +60,11 @@ export class Game {
     this.fireTimer = 0;
     this.boostTimer = 0;
     this.victoryTimer = 0;
+    // Ultimo danno subito: serve al game over per dire DA COSA è morta la
+    // folla (barile, orda, slam, pannello), invece della sola percentuale.
+    this.lastCause = null;
+    // Record salvato in localStorage (vedi storage.js).
+    this.best = readBest();
 
     this._shotPoint = new THREE.Vector3();
     this._lookTarget = new THREE.Vector3();
@@ -66,6 +76,17 @@ export class Game {
       onDragStart: () => this.ui.hideHint(),
     });
 
+    // Tastiera (desktop): le frecce e A/D spostano la folla. `onAnyKey` sblocca
+    // l'audio, che i browser tengono chiuso finché non c'è un gesto.
+    this.keyAxis = 0;
+    new KeyInput({
+      onAxis: (axis) => {
+        this.keyAxis = axis;
+      },
+      onAnyKey: () => this.audio.unlock(),
+    });
+    canvas.addEventListener('pointerdown', () => this.audio.unlock());
+
     window.addEventListener('resize', () => this.resize());
     this.resize();
 
@@ -73,6 +94,9 @@ export class Game {
     this.createLevel(1);
     this.crowd.reset(CONFIG.crowd.startCount);
     this.ui.setLevel(1);
+    // Preferenza audio e record salvati: si applicano subito al menu.
+    this.ui.setMuted(this.audio.muted);
+    this.ui.setRecord(this.best);
     this.snapCamera();
 
     this.tick = this.tick.bind(this);
@@ -109,6 +133,18 @@ export class Game {
 
   updatePlaying(dt) {
     const crowd = this.crowd;
+
+    // Tastiera: si muove il bersaglio del trascinamento, così lo scorrimento e
+    // la smorzatura restano quelli di sempre. Il segno è quello del drag
+    // (vedi Game.drag): +1 = verso destra sullo schermo.
+    if (this.keyAxis !== 0) {
+      const limit = CONFIG.bridge.deckWidth / 2 - CONFIG.crowd.edgeMargin;
+      crowd.targetX = clamp(
+        crowd.targetX - this.keyAxis * CONFIG.crowd.keyboardSpeed * dt,
+        -limit,
+        limit
+      );
+    }
 
     // Avanzamento automatico fino all'arena del boss. La velocità del livello
     // viene moltiplicata dalle reliquie raccolte nella run.
@@ -159,6 +195,7 @@ export class Game {
 
     if (this.victoryTimer <= 0) {
       this.state = 'victory';
+      this.audio.play('victory');
       this.ui.hideBoss();
       this.ui.setVictory({
         level: this.levelNumber,
@@ -176,6 +213,9 @@ export class Game {
   /** Una salva: ogni soldato visibile spara, con dispersione orizzontale. */
   volley() {
     const visible = this.crowd.visibleCount;
+    // Il volume segue quanti soldati sparano: con pochi soldati è un tic, con
+    // la folla piena una salva piena (il suono è limitato nel tempo da audio.js).
+    this.audio.play('volley', { intensity: visible / CONFIG.crowd.maxVisibleSoldiers });
 
     for (let i = 0; i < visible; i += 1) {
       this.crowd.getFiringPoint(i, this._shotPoint);
@@ -203,6 +243,7 @@ export class Game {
   applyOperation(operation) {
     if (this.state !== 'playing') return;
 
+    this.audio.play('panel');
     const before = this.crowd.count;
 
     // La matematica sta in panels.js: la stessa funzione la usa la simulazione
@@ -221,7 +262,7 @@ export class Game {
       }
     );
 
-    if (this.crowd.count <= 0) this.handleGameOver();
+    if (this.crowd.count <= 0) this.handleGameOver('pannello');
   }
 
   /** Ricompensa di un barile distrutto. */
@@ -236,6 +277,7 @@ export class Game {
     if (this.run.lootBonus > 0) {
       this.crowd.setCount(this.crowd.count + this.run.lootBonus);
       this.ui.setCount(this.crowd.count);
+      this.audio.play('loot');
       this.effects.popup(`+${this.run.lootBonus}`, x, y + 1.0, z, {
         background: 'rgba(22, 163, 74, 0.94)',
       });
@@ -251,6 +293,7 @@ export class Game {
     if (bonus.kind === 'rapidFire') {
       this.boostTimer = CONFIG.combat.rapidFireDuration;
       this.ui.setBoost(true);
+      this.audio.play('boost');
       this.effects.popup('FUOCO ×2', x, y, z, {
         background: 'rgba(217, 119, 6, 0.95)',
       });
@@ -259,14 +302,19 @@ export class Game {
 
     this.crowd.setCount(this.crowd.count + bonus.value);
     this.ui.setCount(this.crowd.count);
+    this.audio.play('loot');
     this.effects.popup(`+${bonus.value}`, x, y, z, {
       background: 'rgba(22, 163, 74, 0.94)',
     });
   }
 
-  /** Danno alla folla (barili travolti, nemici): 1 soldato per unità. */
-  damageCrowd(amount, position = null, label = null) {
+  /**
+   * Danno alla folla (barili travolti, nemici, slam): 1 soldato per unità.
+   * `cause` è chi ha fatto il danno, e finisce nel game over.
+   */
+  damageCrowd(amount, position = null, label = null, cause = null) {
     if (this.state !== 'playing' || amount <= 0) return;
+    if (cause) this.lastCause = cause;
 
     // Scudo: la prima perdita viene annullata e consuma una carica.
     if (this.run.shieldCharges > 0) {
@@ -285,6 +333,7 @@ export class Game {
 
     this.crowd.setCount(this.crowd.count - amount);
     this.ui.setCount(this.crowd.count);
+    this.audio.play(cause === 'boss' ? 'slam' : 'damage');
 
     const popupY = position ? 2.4 : this.crowd.label.position.y + 0.8;
     this.effects.popup(label ?? `-${formatCompact(amount)}`, x, popupY, z, {
@@ -294,13 +343,18 @@ export class Game {
     if (this.crowd.count <= 0) this.handleGameOver();
   }
 
-  /** Concede una reliquia: aggiorna le statistiche della run e l'HUD. */
-  acquireRelic(relic, position = null) {
+  /**
+   * Concede una reliquia: aggiorna le statistiche della run e l'HUD. `cost` è
+   * la frazione di folla del patto (solo le leggendarie dei santuari): si paga
+   * subito, ma mai fino a restare senza soldati.
+   */
+  acquireRelic(relic, position = null, cost = 0) {
     if (!relic || this.state !== 'playing') return;
 
     applyRelic(this.run, relic);
     this.relics.push(relic);
     this.ui.setRelics(this.relics);
+    this.audio.play('relic');
 
     const rarity = RARITIES[relic.rarity];
     const x = position?.x ?? this.crowd.position.x;
@@ -308,6 +362,19 @@ export class Game {
 
     this.effects.ring(x, z, rarity.color);
     this.effects.popup(relic.name, x, 3.6, z, { background: rarity.background });
+
+    if (cost > 0) {
+      // Il patto non azzera la folla: il prezzo è una scelta, non una condanna.
+      const paid = Math.min(Math.max(0, this.crowd.count - 1), Math.ceil(this.crowd.count * cost));
+      if (paid > 0) {
+        this.crowd.setCount(this.crowd.count - paid);
+        this.ui.setCount(this.crowd.count);
+        this.audio.play('pact');
+        this.effects.popup(`PATTO -${paid}`, x, 2.8, z, {
+          background: 'rgba(180, 83, 9, 0.96)',
+        });
+      }
+    }
   }
 
   handleBossDefeated() {
@@ -317,16 +384,18 @@ export class Game {
     this.ui.setBossHp(0, this.level.boss.maxHp);
   }
 
-  handleGameOver() {
+  handleGameOver(cause = this.lastCause) {
     if (this.state !== 'playing') return;
     this.state = 'defeat';
     // Se la folla muore durante uno slam, il telegrafo non deve restare a terra.
     this.level?.boss?.cancelAttack();
     this.ui.hideBoss();
     this.ui.setBoost(false);
+    this.audio.play('defeat');
     this.ui.setDefeat({
       level: this.levelNumber,
       progress: clamp(this.crowd.position.z / this.stopZ, 0, 1),
+      cause,
     });
     this.ui.showScreen('defeat');
   }
@@ -347,7 +416,9 @@ export class Game {
       power: firePower(this.run),
       onPanel: (operation) => this.applyOperation(operation),
       onBarrelDestroyed: (bonus, position) => this.grantBonus(bonus, position),
-      onShrinePick: (relic) => this.acquireRelic(relic),
+      // Il santuario passa anche il prezzo del patto (0 per le altre reliquie).
+      onShrinePick: (relic, cost) => this.acquireRelic(relic, null, cost),
+      onWeakPoint: () => this.audio.play('weak'),
       // Lo scontro comincia quando Level ingaggia il boss: un solo punto in
       // cui si decide, con la folla reale di quel momento.
       onBossEngaged: () => this.startBossFight(),
@@ -379,6 +450,7 @@ export class Game {
     this.state = 'playing';
 
     this.ui.setLevel(number);
+    this.updateBest();
     this.ui.setCount(this.crowd.count);
     this.ui.setRelics(this.relics);
     this.ui.setProgress(0);
@@ -387,6 +459,26 @@ export class Game {
     this.ui.showScreen(null);
     this.ui.showHint();
     this.snapCamera();
+  }
+
+  /**
+   * Aggiorna il record (livello più alto raggiunto) e lo mostra nei menu. Il
+   * salvataggio avviene quando si mette piede in un livello mai visto, così il
+   * record è il punto più avanti raggiunto, non l'ultimo game over.
+   */
+  updateBest() {
+    if (this.levelNumber > (this.best.level ?? 0)) {
+      this.best = { level: this.levelNumber, soldiers: this.crowd.count };
+      writeBest(this.best);
+    }
+    this.ui.setRecord(this.best);
+  }
+
+  /** Mute dell'audio (preferenza salvata): lo chiama il pulsante dell'HUD. */
+  toggleMute() {
+    const muted = this.audio.toggle();
+    this.ui.setMuted(muted);
+    return muted;
   }
 
   /** Azzera la run: statistiche e reliquie tornano ai valori di partenza. */

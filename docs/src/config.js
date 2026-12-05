@@ -54,6 +54,10 @@ export const CONFIG = {
     dragWorldPerScreen: 9.5, // unità di mondo per uno swipe a tutta larghezza
     followSmoothing: 13, // reattività della folla al trascinamento
     edgeMargin: 0.55, // margine del centro folla dai bordi del ponte
+    // Velocità laterale con le frecce (o A/D): unità di mondo al secondo. Con
+    // il trascinamento conta la distanza percorsa dal dito, qui conta il tempo,
+    // quindi è un numero a sé e non una conversione dal drag.
+    keyboardSpeed: 7.5,
   },
 
   /* ------------------------------------------------------------------ */
@@ -89,19 +93,23 @@ export const CONFIG = {
     minGap: 20,
     maxGap: 26,
     height: 2.4,
-    // Operazioni "blu" (aiutano la folla). Sono percentuali: restano
-    // rilevanti sia con 20 sia con 200 soldati. Il tutorial usa valori fissi.
-    good: [
+    // Ogni coppia affianca una PERCENTUALE (cresce con la folla: +25%, +40%,
+    // ×2) e una QUANTITÀ FISSA (cresce con il livello). Con pochi soldati
+    // conviene il fisso, con una folla grande la percentuale: la risposta
+    // dipende dal numero che si ha in quel momento, quindi non c'è più un lato
+    // da prendere sempre (prima il blu era gratis e il rosso una punizione
+    // senza contropartita).
+    percent: [
       { kind: 'addPercent', value: 25 },
-      { kind: 'addPercent', value: 50 },
+      { kind: 'addPercent', value: 40 },
       { kind: 'mul', value: 2 },
     ],
-    // Operazioni "rosse" (danneggiano la folla)
-    bad: [
-      { kind: 'subPercent', value: 20 },
-      { kind: 'subPercent', value: 25 },
-      { kind: 'div', value: 2 },
-    ],
+    // Quantità fissa: base + perLevel × (livello - 1). Senza la crescita per
+    // livello, dal terzo in poi sarebbe sempre peggiore di una percentuale.
+    flat: { base: 8, perLevel: 4 },
+    // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
+    // così la regola del pannello rosso si impara una volta sola.
+    tutorial: { good: { kind: 'add', value: 10 }, bad: { kind: 'sub', value: 5 } },
   },
 
   /* ------------------------------------------------------------------ */
@@ -114,6 +122,10 @@ export const CONFIG = {
     clearance: 11, // spazio libero prima e dopo il santuario
     spread: 4.2, // distanza dei piedistalli dal centro del ponte
     choices: 3,
+    // Prezzo delle reliquie leggendarie ("patto"): una frazione della folla
+    // pagata al momento della scelta, scritta sul cartello. Le altre reliquie
+    // restano gratuite, quindi con pochi soldati si può prendere altro.
+    pactCost: 0.25,
     // Inquadratura del santuario: la camera centra il cancello e arretra,
     // così i tre cartelli restano interi anche con la folla al bordo.
     focusDistance: 24, // unità prima del cancello in cui inizia la centratura
@@ -135,11 +147,27 @@ export const CONFIG = {
     maxGap: 26,
     radius: 0.72,
     bonusSoldiers: 5,
-    // Travolgere un barile toglie i suoi HP residui, ma mai più di questa
-    // frazione della folla: gli HP dei barili crescono con il livello (fino a
-    // centinaia di migliaia), i soldati no. Senza il tetto, dal livello 4 un
-    // solo contatto azzerava la run.
-    trampleFraction: 0.5,
+    // Travolgere un barile costa una frazione della folla proporzionale agli
+    // HP che gli restano: il 30% se è intatto, meno se lo si è già consumato
+    // (a metà HP si perde metà frazione). Gli HP dei barili crescono con la
+    // run (fino a centinaia di migliaia), i soldati no: senza il tetto un solo
+    // contatto azzerava la run. Così sparare serve anche quando il contatto è
+    // inevitabile, e un contatto non è più un tutto-o-niente.
+    trampleFraction: 0.3,
+    // Barili corazzati: non si possono colpire da lontano, la corazza si apre
+    // solo a questa distanza dalla folla. Diventano un ostacolo da schivare
+    // oppure da finire negli ultimi secondi: con 12 unità a 7,2 u/s si hanno
+    // ~1,5 s di fuoco utile, meno dei `barrelSeconds` (2,5) di un barile
+    // integro: chi non si sposta paga una frazione di folla. All'apertura gli
+    // HP si ritarano sulla folla presente (`balance.barrelHpForCrowd`), come
+    // il boss all'ingaggio, altrimenti con una folla grande il barile si
+    // scioglierebbe nella finestra e la corazza non cambierebbe nulla.
+    armorChance: 0.55,
+    armorDistance: 12,
+    // Ogni tanto uno "sbarramento": due barili affiancati sullo stesso lato,
+    // metà ponte chiuso, quindi bisogna passare dall'altra parte.
+    barricadeChance: 0.3,
+    barricadeSpread: 1.9, // distanza fra i due barili dello sbarramento
     rapidFireChance: 0.45, // altrimenti il bonus è "+soldati"
     relicChance: 0.18, // barile speciale: rilascia una reliquia casuale
   },
@@ -155,6 +183,11 @@ export const CONFIG = {
     maxCount: 14,
     speed: 3.6,
     activationDistance: 48, // iniziano a caricare a questa distanza
+    // Da che livello le orde possono arrivare anche dai lati (da fuori il
+    // ponte) invece che tutte davanti: chi converge di lato buca il fuoco
+    // frontale, quindi bisogna spostarsi invece di restare fermi a sparare.
+    flankFromLevel: 2,
+    flankChance: 0.4,
     spreadX: 3.6,
     spreadZ: 1.6,
   },
@@ -181,6 +214,11 @@ export const CONFIG = {
     // che centrano il core (bersaglio separato, più piccolo del corpo).
     weakPointMultiplier: 3,
     weakPointDuration: 2.0,
+    // Il core, quando si apre, scivola verso la corsia appena colpita: chi
+    // resta nella corsia libera non lo centra più e deve riposizionarsi. Il
+    // valore è lo spostamento massimo (corsie laterali); il corpo del boss
+    // resta fermo, quindi il core resta dentro il petto.
+    coreLaneOffset: 1.1,
 
     // Danno moderato (30%, minimo 10) ma attacchi molto ravvicinati:
     // un solo errore è recuperabile; restare fermo per tutto lo scontro uccide.

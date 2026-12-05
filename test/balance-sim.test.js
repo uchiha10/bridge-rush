@@ -141,13 +141,19 @@ describe('balance-sim: tabelle', () => {
     expect(out).toMatch(/Scontri persi: attento 0\/14 · distratto \d+\/14/);
   });
 
-  test('margini di barili e orde restano positivi', () => {
+  test('barili e orde: margine senza segno e capacità di fuoco ≥ 1', () => {
+    // Da quando i barili corazzati si aprono solo da vicino il margine può
+    // arrivare a zero (contatto). Quello che non deve succedere è un numero
+    // negativo stampato (il test qui sopra lo vieta) o un margine che non
+    // corrisponde a un ritardo dichiarato.
     const barrels = out.match(/margine minimo (\d+(?:\.\d+)?) s/);
+    const delay = out.match(/ritardo massimo (\d+(?:\.\d+)?) s/);
     const hordes = out.match(/capacità minima (\d+(?:\.\d+)?)× l'orda/);
 
     expect(barrels).not.toBeNull();
     expect(hordes).not.toBeNull();
-    expect(Number(barrels[1])).toBeGreaterThan(0);
+    expect(Number(barrels[1])).toBeGreaterThanOrEqual(0);
+    if (delay) expect(Number(delay[1])).toBeGreaterThan(0);
     expect(Number(hordes[1])).toBeGreaterThanOrEqual(1);
   });
 
