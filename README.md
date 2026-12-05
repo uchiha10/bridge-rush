@@ -2,11 +2,28 @@
 
 Prototipo giocabile di crowd runner 3D verticale in stile Last War, fatto con Three.js.
 Guida la folla lungo un ponte, passa sui pannelli matematici per moltiplicare i soldati
-(il primo è sempre `+10 / −5`, gli altri sono percentuali), evita i barili, affronta le
-orde e abbatte il boss finale a fasi, colpendo il suo punto debole.
+(il primo è sempre `+10 / −5`, gli altri affiancano una percentuale e una quantità fissa:
+quale convenga dipende dai soldati che hai in quel momento), evita i barili — alcuni
+corazzati, che si aprono solo da vicino — affronta le orde (dai livelli alti arrivano
+anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
-- Formato verticale 9:16, controlli touch o mouse (trascina per spostare la folla).
+- Formato verticale 9:16, controlli touch o mouse (trascina per spostare la folla) e
+  frecce / A-D sulla tastiera.
 - Fuoco automatico, formazione circolare, livello da 300 m, boss con attacchi a corsia.
+- Audio procedurale (WebAudio, nessun file da caricare) con pulsante mute nell'HUD; la
+  preferenza è salvata in `localStorage`, come il record del livello più alto (mostrato nel
+  menu e nel game over, che ora dice anche DA COSA è morta la folla: barile, orda, slam o
+  pannello).
+- I barili corazzati non si colpiscono da lontano (`barrels.armorDistance`): la corazza si
+  apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
+  sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo
+  sopra il barile dice il bonus (croce = soldati, saetta = fuoco rapido, gemma = reliquia)
+  e travolgere un barile costa una frazione di folla proporzionale agli HP che gli restano:
+  sparargli prima del contatto riduce il danno.
+- Le leggendarie dei santuari si pagano: il cartello mostra `PATTO −25% FOLLA` e il prezzo
+  si paga subito (`shrines.pactCost`), senza mai azzerare la folla.
+- Dopo ogni slam il core del boss scivola verso la corsia appena colpita
+  (`coreLaneOffset`): chi resta fermo nella corsia libera non lo centra più.
 - Elementi roguelike: ogni santuario offre tre reliquie (comune, rara o leggendaria) e la
   folla ottiene quella del piedistallo che attraversa. Le reliquie valgono per tutta la run:
   restano anche nei livelli successivi e si perdono solo con il game over. Si sommano tra
@@ -75,6 +92,7 @@ repo resta libera per script e build future.
 | `docs/src/panels.js`, `docs/src/barrels.js`, `docs/src/effects.js` | Pannelli matematici, barili, particelle |
 | `docs/src/relics.js`, `docs/src/shrine.js` | Catalogo delle reliquie roguelike e santuari con tre scelte |
 | `docs/src/config.js`, `docs/src/balance.js` | Parametri di gioco e bilanciamento |
+| `docs/src/audio.js`, `docs/src/storage.js` | Effetti sonori procedurali, record e preferenza audio |
 | `server.js` | Server statico locale su `docs/` |
 | `tools/relic-curve.js` | Simulazione ripetibile della curva delle reliquie (`bun tools/relic-curve.js`) |
 | `tools/balance-sim.js` | Simulazione con orde e schivate, delta per livello (`bun tools/balance-sim.js`) |
@@ -124,11 +142,13 @@ all'ingaggio con la potenza corrente (reliquie del livello comprese, come fa
 `Level.update`). Con la correzione la durata resta 2,63-2,82 s a tutti i livelli
 (Δ entro ±1,7%), nessuno muore prima del primo slam e il core incassa 8-17 salve. Il tetto
 degli HP (`bossHpMax`) limita gli HP di progetto ma non il pavimento: da Lv 15 gli HP
-lo superano (20,6 M a Lv 20) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: muoiono molto prima del contatto,
-quindi la simulazione stampa i soldati persi e il margine minimo (secondi di fuoco per i
-barili, capacità di fuoco rispetto ai nemici per le orde), così il dato resta verificabile
-invece di essere un parametro che non cambia nulla. Con i numeri attuali i pericoli non
-tolgono soldati: la folla di arrivo dipende da pannelli e trascinamento. Le scelte casuali
+lo superano (20,6 M a Lv 20) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
+margine minimo (secondi di fuoco per i barili, capacità di fuoco rispetto ai nemici per le
+orde). Per i barili il tempo utile parte dall'apertura della corazza, non dal raggio dei
+proiettili, e un contatto costa una frazione di folla proporzionale agli HP residui: il
+margine può quindi arrivare a zero (con il "ritardo massimo" al contatto) e le perdite
+compaiono nei livelli dove la folla non fa in tempo. La simulazione non schiva i barili,
+quindi resta il caso peggiore: in partita si può passare dall'altra parte. Le scelte casuali
 entrano come valori attesi, quindi la simulazione è deterministica e i delta per livello
 misurano il sistema, non il seme. Stampa folla al boss e durata dello scontro nei tre
 scenari con il delta rispetto al teorico, gli scontri persi (se la folla si azzera prima
@@ -144,14 +164,17 @@ bun test
 
 Coprono la matematica pura, senza DOM né 3D: `formatCompact` (999, 1.000, 999,7 k),
 `formatHpPercent` (etichette di barili e boss da 100% a 1%), `carriedCrowd` e `relicStartBonus`
-(folla e reliquie che passano al livello successivo), `barrelHp` e `bossHp`
-(scalano con la potenza di fuoco della run),
+(folla e reliquie che passano al livello successivo), `barrelHp`, `barrelHpForCrowd` e `bossHp`
+(scalano con la potenza di fuoco della run e con la folla presente),
 `stackWeight` (rendimenti decrescenti con il minimo) e `rollChoices` (scelte distinte,
 deterministiche e mai `undefined`, anche a catalogo esaurito). In più bloccano la
 matematica condivisa con la simulazione: `applyOperation` (tutte le operazioni, con e
 senza bonus reliquie, senza arrotondamenti) e `shotsPerSecond`/`crowdDps` (soldati
 visibili, cadenza, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
-non possono divergere in silenzio. Un ultimo test esegue la simulazione come processo
-separato e verifica l'output: niente NaN, durate positive, delta coerenti con le durate,
-sconfitte solo dove la folla può azzerarsi, margini positivi e medie degli esponenti
-monotone.
+non possono divergere in silenzio. Un blocco verifica che la scelta dei pannelli sia
+una vera scelta: la percentuale conviene con la folla piccola, la quantità fissa con
+quella grande, e il tutorial resta l'unica coppia con un lato negativo. Un ultimo test
+esegue la simulazione come processo separato e verifica l'output: niente NaN, durate
+positive, delta coerenti con le durate, sconfitte solo dove la folla può azzerarsi,
+margine dei barili senza segno (con il ritardo dichiarato quando è zero), capacità di
+fuoco delle orde almeno 1× e medie degli esponenti monotone.
