@@ -8,6 +8,8 @@
  * - Alcuni barili sono corazzati: la corazza si apre solo quando la folla è
  *   vicina (`armorDistance`), quindi non si possono abbattere da lontano.
  *   Diventano un ostacolo da schivare oppure da finire negli ultimi secondi.
+ *   In cambio pagano il premio doppio (`armorRewardMul`), e il cartellino oro
+ *   "×2" sopra il barile lo dice subito, così si sa che vale la pena sfondarlo.
  * - A 0 HP il barile esplode e rilascia un bonus (soldati, fuoco rapido o
  *   reliquia). Un simbolo sopra il barile dice quale, oltre al colore.
  * - Se la folla lo tocca, perde una frazione della folla proporzionale agli
@@ -87,8 +89,27 @@ export class Barrel {
     // Simbolo del bonus: oltre al colore dell'anello, che da lontano si perde.
     this.symbol = this.createSymbol(bonus);
 
+    // Premio doppio dei corazzati: un cartellino oro "×2" accanto al simbolo,
+    // così si capisce a colpo d'occhio che conviene sfondarlo invece di
+    // schivarlo. Resta anche dopo l'apertura della corazza: il premio è ancora
+    // doppio finché il barile è vivo.
+    this.premiumBadge = null;
+    if (armor > 0) {
+      this.premiumBadge = new LabelSprite({
+        height: 0.46,
+        aspect: 1.7,
+        background: 'rgba(251, 191, 36, 0.97)',
+        color: '#111827',
+        border: 'rgba(255, 255, 255, 0.65)',
+      });
+      this.premiumBadge.setText('×2');
+      this.premiumBadge.position.set(0.66, 2.02, -0.05);
+      this.group.add(this.premiumBadge);
+    }
+
     // Corazza: guscio metallico che sparisce quando il barile si apre.
     this.armorMesh = null;
+    this.armorTrim = null;
     if (!this.open) {
       const armorMaterial = new THREE.MeshStandardMaterial({
         color: '#94a3b8',
@@ -104,6 +125,21 @@ export class Barrel {
       );
       this.armorMesh.position.y = 0.85;
       this.group.add(this.armorMesh);
+
+      // Bordo dorato sulla corazza: secondo segnale, leggibile anche a
+      // distanza quando il cartellino "×2" è troppo piccolo.
+      this.armorTrim = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 1.17, radius * 1.17, 0.11, 18),
+        new THREE.MeshStandardMaterial({
+          color: '#fbbf24',
+          emissive: '#b45309',
+          emissiveIntensity: 0.7,
+          roughness: 0.35,
+          metalness: 0.6,
+        })
+      );
+      this.armorTrim.position.y = 1.7;
+      this.group.add(this.armorTrim);
     }
 
     this.label = new LabelSprite({ height: 0.72, background: 'rgba(127, 29, 29, 0.92)' });
@@ -197,6 +233,7 @@ export class Barrel {
     this.open = true;
     this.target.active = true;
     if (this.armorMesh) this.armorMesh.visible = false;
+    if (this.armorTrim) this.armorTrim.visible = false;
     this.effects.ring(this.x, this.z, '#cbd5e1');
   }
 
@@ -247,5 +284,8 @@ export class Barrel {
     this.label.position.y = 2.75 + Math.sin(elapsed * 2.5) * 0.05;
     this.symbol.rotation.y = elapsed * (this.open ? 2.2 : 0.7);
     this.symbol.position.y = 2.05 + Math.sin(elapsed * 2.2) * 0.06;
+    if (this.premiumBadge) {
+      this.premiumBadge.position.y = 2.02 + Math.sin(elapsed * 2.2) * 0.06;
+    }
   }
 }
