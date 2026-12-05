@@ -70,11 +70,17 @@ export const RELICS = [
     name: 'Stivali veloci',
     chip: 'VELOCITÀ',
     short: 'STIVALI',
-    shortEffect: '+12% VELOCITÀ',
+    shortEffect: '+12% VEL/CADENZA',
     rarity: 'common',
-    effect: '+12% velocità di marcia',
+    // La velocità da sola era un malus: si arriva prima sui barili e si spara
+    // meno, quindi si finiva per travolgerli e perdere soldati. La cadenza
+    // cresce nella stessa misura, così i colpi per metro restano gli stessi:
+    // i barili restano facili, mentre le orde (che inseguono e toccano) e i
+    // proiettili in arrivo si evitano più in fretta. Mai peggio, spesso meglio.
+    effect: '+12% velocità e +12% cadenza: i barili restano facili anche correndo',
     apply(run) {
       run.speedMul *= 1.12;
+      run.fireRateMul *= 1.12;
     },
   },
   {
