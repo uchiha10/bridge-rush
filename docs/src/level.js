@@ -201,19 +201,26 @@ export class Level {
     // barili tutti identici.
     const targetHp = barrelHp(z / CONFIG.bridge.length, this.power);
     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
-    // Barile "tesoro" raro: al posto del solito bonus lascia una reliquia.
-    const roll = this.rng();
-    const bonus =
-      roll < cfg.relicChance
-        ? { kind: 'relic' }
-        : roll < cfg.relicChance + cfg.rapidFireChance
-          ? { kind: 'rapidFire' }
-          : { kind: 'soldiers', value: cfg.bonusSoldiers };
     // Barili corazzati: non colpibili da lontano, la corazza si apre solo
     // quando la folla è dentro `armorDistance`. Dal livello 2: al primo la
     // folla è ancora sotto la consistenza di riferimento e un contatto
     // costerebbe una fetta di soldati mentre si sta imparando.
     const armor = this.number >= 2 && this.rng() < cfg.armorChance ? cfg.armorDistance : 0;
+
+    // Premio del barile (CONFIG.barrels): barile "tesoro" raro che lascia una
+    // reliquia, altrimenti fuoco rapido o soldati. Un corazzato paga
+    // `armorRewardMul` volte tanto (più soldati, fuoco rapido più lungo, doppia
+    // probabilità di reliquia): senza premio extra converrebbe sempre schivarlo,
+    // visto che la corazza lascia un solo secondo di fuoco utile.
+    const rewardMul = armor > 0 ? cfg.armorRewardMul : 1;
+    const relicChance = Math.min(1, cfg.relicChance * rewardMul);
+    const roll = this.rng();
+    const bonus =
+      roll < relicChance
+        ? { kind: 'relic' }
+        : roll < relicChance + cfg.rapidFireChance
+          ? { kind: 'rapidFire', seconds: CONFIG.combat.rapidFireDuration * rewardMul }
+          : { kind: 'soldiers', value: Math.round(cfg.bonusSoldiers * rewardMul) };
 
     this.barrels.push(
       new Barrel(this.root, {
