@@ -324,6 +324,14 @@ export const CONFIG = {
     barrelHitEfficiency: 0.62,
     bossHitEfficiency: 0.95,
 
+    // I barili corazzati hanno poco fuoco utile (la corazza si apre a 12 unità,
+    // ~1 s prima del contatto) mentre un barile normale chiede 2,5 s: sotto
+    // questo livello restano quindi un ostacolo da schivare. Da qui in poi
+    // valgono metà HP, così con qualche reliquia di danno/rateo si riesce ad
+    // abbatterli dentro la finestra: si passa da "paga o schiva" a "paga se
+    // non hai abbastanza fuoco".
+    armorHalfHpFromLevel: 5,
+
     // Durate obiettivo alla folla di riferimento.
     barrelSeconds: 2.5,
     bossSeconds: 8,
