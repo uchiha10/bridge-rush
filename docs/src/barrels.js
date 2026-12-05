@@ -5,14 +5,19 @@
  *   compare la percentuale di HP residui (100%…1%), non gli HP assoluti:
  *   ai livelli alti il danno della folla rendeva quei numeri enormi
  *   ("131 k") e illeggibili.
- * - A 0 HP il barile esplode e rilascia un bonus (soldati o fuoco rapido).
- * - Se la folla lo tocca, perde tanti soldati quanti sono gli HP rimasti.
+ * - Alcuni barili sono corazzati: la corazza si apre solo quando la folla è
+ *   vicina (`armorDistance`), quindi non si possono abbattere da lontano.
+ *   Diventano un ostacolo da schivare oppure da finire negli ultimi secondi.
+ * - A 0 HP il barile esplode e rilascia un bonus (soldati, fuoco rapido o
+ *   reliquia). Un simbolo sopra il barile dice quale, oltre al colore.
+ * - Se la folla lo tocca, perde una frazione della folla proporzionale agli
+ *   HP rimasti (vedi CONFIG.barrels.trampleFraction).
  */
 import * as THREE from '../vendor/three.module.js';
 import { LabelSprite, formatHpPercent } from './utils.js';
 
 export class Barrel {
-  constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed }) {
+  constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed, armor = 0, armorHp = null }) {
     this.z = z;
     this.x = x;
     this.hp = hp;
@@ -21,6 +26,13 @@ export class Barrel {
     this.effects = effects;
     this.onDestroyed = onDestroyed;
     this.hitFlash = 0;
+    // Corazza: 0 = barile normale. Sopra zero è la distanza (unità) a cui la
+    // folla fa aprire il barile, che fino ad allora è intoccabile.
+    this.armorDistance = armor;
+    this.open = armor <= 0;
+    // HP ricalcolati all'apertura (balance.barrelHpForCrowd): un barile
+    // corazzato deve durare lo stesso fuoco anche con una folla grande.
+    this.armorHp = armorHp;
 
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
@@ -72,27 +84,90 @@ export class Barrel {
     this.ring.position.y = 0.03;
     this.group.add(this.ring);
 
+    // Simbolo del bonus: oltre al colore dell'anello, che da lontano si perde.
+    this.symbol = this.createSymbol(bonus);
+
+    // Corazza: guscio metallico che sparisce quando il barile si apre.
+    this.armorMesh = null;
+    if (!this.open) {
+      const armorMaterial = new THREE.MeshStandardMaterial({
+        color: '#94a3b8',
+        metalness: 0.85,
+        roughness: 0.3,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      });
+      this.armorMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 1.12, radius * 1.12, 1.78, 18, 1, true),
+        armorMaterial
+      );
+      this.armorMesh.position.y = 0.85;
+      this.group.add(this.armorMesh);
+    }
+
     this.label = new LabelSprite({ height: 0.72, background: 'rgba(127, 29, 29, 0.92)' });
     this.maxHp = Math.max(1, hp);
     this.labelText = formatHpPercent(this.hp, this.maxHp);
     this.label.setText(this.labelText);
     // Il testo si aggiorna nel flush di fine frame, non a ogni proiettile.
     this.labelDirty = false;
-    this.label.position.y = 2.3;
+    this.label.position.y = 2.75;
     this.group.add(this.label);
 
-    // Bersaglio per il pool di proiettili.
+    // Bersaglio per il pool di proiettili. Un barile corazzato non è un
+    // bersaglio finché la corazza non si apre: i colpi gli passano accanto.
     this.target = {
       x,
       z,
       radius: radius + 0.28,
-      active: true,
+      active: this.open,
       hit: (damage) => this.hit(damage),
     };
   }
 
+  /** Simbolo geometrico del bonus, sopra il barile. */
+  createSymbol(bonus) {
+    const color =
+      bonus.kind === 'relic' ? '#a855f7' : bonus.kind === 'rapidFire' ? '#fbbf24' : '#34d399';
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 1.4,
+      roughness: 0.3,
+      metalness: 0.2,
+    });
+
+    const group = new THREE.Group();
+    group.position.y = 2.05;
+
+    if (bonus.kind === 'soldiers') {
+      // Croce: la quantità fissa di soldati che lascia il barile.
+      const vertical = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), material);
+      const horizontal = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), material);
+      group.add(vertical, horizontal);
+    } else if (bonus.kind === 'rapidFire') {
+      // Saetta stilizzata: cono verso il basso e scintilla sopra.
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), material);
+      cone.rotation.x = Math.PI;
+      cone.position.y = -0.11;
+      const spark = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), material);
+      spark.position.y = 0.15;
+      spark.rotation.z = 0.55;
+      group.add(cone, spark);
+    } else {
+      // Reliquia: lo stesso ottamero dei cristalli dei santuari.
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), material);
+      gem.scale.y = 1.3;
+      group.add(gem);
+    }
+
+    this.group.add(group);
+    return group;
+  }
+
   hit(damage) {
-    if (!this.alive) return;
+    if (!this.alive || !this.open) return;
 
     this.hp -= damage;
     this.hitFlash = 0.09;
@@ -103,6 +178,26 @@ export class Barrel {
       return;
     }
     this.labelDirty = true;
+  }
+
+  /** HP ricalcolati: il barile torna integro nel momento in cui si scopre. */
+  setMaxHp(hp) {
+    this.maxHp = Math.max(1, Math.round(hp));
+    this.hp = this.maxHp;
+    this.labelDirty = true;
+  }
+
+  /**
+   * Apre la corazza: da qui in poi il barile è colpibile. Non c'è ritorno: una
+   * volta scoperto resta scoperto, così il fuoco degli ultimi secondi conta.
+   */
+  openArmor() {
+    if (this.open || !this.alive) return;
+
+    this.open = true;
+    this.target.active = true;
+    if (this.armorMesh) this.armorMesh.visible = false;
+    this.effects.ring(this.x, this.z, '#cbd5e1');
   }
 
   /**
@@ -135,13 +230,22 @@ export class Barrel {
     if (grantBonus) this.onDestroyed?.(this.bonus, { x: this.x, z: this.z });
   }
 
-  update(dt, elapsed) {
+  update(dt, elapsed, crowdZ = null, crowdCount = null) {
     if (!this.alive) return;
+
+    // La corazza si apre quando la folla entra nel raggio utile: prima di
+    // allora i proiettili non hanno bersaglio (target.active è false).
+    if (!this.open && Number.isFinite(crowdZ) && this.z - crowdZ <= this.armorDistance) {
+      if (this.armorHp && Number.isFinite(crowdCount)) this.setMaxHp(this.armorHp(crowdCount));
+      this.openArmor();
+    }
 
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     const bump = 1 + this.hitFlash * 2.2;
     this.group.scale.set(bump, 1 + this.hitFlash * 1.4, bump);
     this.ring.rotation.z = elapsed * 1.2;
-    this.label.position.y = 2.3 + Math.sin(elapsed * 2.5) * 0.05;
+    this.label.position.y = 2.75 + Math.sin(elapsed * 2.5) * 0.05;
+    this.symbol.rotation.y = elapsed * (this.open ? 2.2 : 0.7);
+    this.symbol.position.y = 2.05 + Math.sin(elapsed * 2.2) * 0.06;
   }
 }
