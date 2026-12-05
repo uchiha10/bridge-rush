@@ -291,7 +291,9 @@ export class Game {
     }
 
     if (bonus.kind === 'rapidFire') {
-      this.boostTimer = CONFIG.combat.rapidFireDuration;
+      // I barili corazzati danno il fuoco rapido più a lungo (`bonus.seconds`,
+      // vedi CONFIG.barrels.armorRewardMul).
+      this.boostTimer = bonus.seconds ?? CONFIG.combat.rapidFireDuration;
       this.ui.setBoost(true);
       this.audio.play('boost');
       this.effects.popup('FUOCO ×2', x, y, z, {
