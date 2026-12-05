@@ -5,7 +5,7 @@
 import { formatCompact } from './utils.js';
 
 export class UI {
-  constructor({ onStart, onRetry, onNext }) {
+  constructor({ onStart, onRetry, onNext, onToggleMute }) {
     this.overlay = document.getElementById('overlay');
     this.hud = document.getElementById('hud');
 
@@ -26,6 +26,12 @@ export class UI {
     this.boostChip = document.getElementById('boost-chip');
     this.hint = document.getElementById('hint');
 
+    // Record e audio: il record vive nel menu e nel game over, il mute è un
+    // pulsante dell'HUD (preferenza salvata da audio.js).
+    this.recordLine = document.getElementById('record-line');
+    this.defeatRecord = document.getElementById('defeat-record');
+    this.muteButton = document.getElementById('btn-mute');
+
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
     this.victorySoldiers = document.getElementById('victory-soldiers');
     this.victoryLevel = document.getElementById('victory-level');
@@ -37,6 +43,7 @@ export class UI {
     document.getElementById('btn-start').addEventListener('click', () => onStart?.());
     document.getElementById('btn-retry').addEventListener('click', () => onRetry?.());
     document.getElementById('btn-next').addEventListener('click', () => onNext?.());
+    this.muteButton?.addEventListener('click', () => onToggleMute?.());
 
     this.lastLevel = null;
     this.lastCount = null;
@@ -124,6 +131,28 @@ export class UI {
     this.boostChip.classList.toggle('visible', active);
   }
 
+  /** Mute: icona del pulsante e stato accessibile. */
+  setMuted(muted) {
+    if (!this.muteButton) return;
+    const off = Boolean(muted);
+    this.muteButton.textContent = off ? '🔇' : '🔊';
+    this.muteButton.classList.toggle('muted', off);
+    this.muteButton.setAttribute('aria-pressed', String(off));
+    this.muteButton.title = off ? 'Audio spento: tocca per attivarlo' : 'Audio acceso: tocca per spegnerlo';
+  }
+
+  /** Record del livello più alto raggiunto (0 = nessuna run ancora). */
+  setRecord(best = {}) {
+    const level = Math.max(0, Math.floor(best.level ?? 0));
+    if (this.recordLine) {
+      this.recordLine.textContent =
+        level > 0 ? `Record: livello ${level}` : 'Nessun record ancora: la prima run è la tua';
+    }
+    if (this.defeatRecord) {
+      this.defeatRecord.textContent = level > 0 ? `Record: livello ${level}` : '';
+    }
+  }
+
   showHint() {
     this.hint.classList.add('visible');
     clearTimeout(this.hintTimer);
@@ -144,9 +173,19 @@ export class UI {
     this.victoryRelics.textContent = String(relics);
   }
 
-  setDefeat({ level, progress }) {
+  setDefeat({ level, progress, cause = null }) {
+    // Il game over dice DA COSA è morta la folla: senza, l'unica informazione
+    // era la percentuale del ponte e non si sapeva cosa correggere.
+    const dangers = {
+      barile: 'travolta da un barile',
+      orda: "sopraffatta da un'orda",
+      boss: 'colpita dallo slam del boss',
+      pannello: 'azzerata da un pannello',
+      patto: 'svuotata da un patto',
+    };
+
     this.defeatEyebrow.textContent = `Livello ${level}`;
-    this.defeatNote.textContent = `La folla è stata annientata al ${Math.round(
+    this.defeatNote.textContent = `La folla è stata ${dangers[cause] ?? 'annientata'} al ${Math.round(
       progress * 100
     )}% del ponte. La run finisce qui: anche le reliquie raccolte sono perse.`;
   }
