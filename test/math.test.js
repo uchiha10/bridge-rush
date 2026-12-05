@@ -38,7 +38,7 @@ describe('formatCompact', () => {
     expect(formatCompact(165000)).toBe('165 k');
   });
 
-  test('999,7 k viene promosso a 1 M invece di \"1000 k\"', () => {
+  test('999,7 k viene promosso a 1 M invece di "1000 k"', () => {
     expect(formatCompact(999700)).toBe('1 M');
     expect(formatCompact(1000000)).toBe('1 M');
   });
