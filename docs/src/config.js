@@ -164,6 +164,11 @@ export const CONFIG = {
     // scioglierebbe nella finestra e la corazza non cambierebbe nulla.
     armorChance: 0.55,
     armorDistance: 12,
+    // Premio dei corazzati: non si possono colpire da lontano, quindi chi li
+    // abbatte deve essere ripagato più che con un barile normale, altrimenti
+    // conviene sempre schivarli. Moltiplica i soldati del premio, la durata
+    // del fuoco rapido e la probabilità di trovarci una reliquia (18% → 36%).
+    armorRewardMul: 2,
     // Ogni tanto uno "sbarramento": due barili affiancati sullo stesso lato,
     // metà ponte chiuso, quindi bisogna passare dall'altra parte.
     barricadeChance: 0.3,
