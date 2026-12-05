@@ -16,13 +16,6 @@ import { Boss } from './boss.js';
 import { barrelHp, barrelHpForCrowd, bossEngagePower, bossHp } from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
-/**
- * Distanza (unità) entro cui una coppia di pannelli scrive la previsione
- * "= N soldati" e accende il lato che conviene: più lontano il testo non si
- * legge, e calcolarlo per tutte le coppie del livello sarebbe lavoro sprecato.
- */
-const PANEL_PREVIEW_DISTANCE = 70;
-
 export class Level {
   constructor({
     scene,
@@ -275,16 +268,6 @@ export class Level {
     // --- Pannelli: si attivano quando il centro folla attraversa la soglia.
     for (const pair of this.panels) {
       pair.update(dt);
-
-      // Previsione davanti alla folla: ogni lato scrive quanti soldati
-      // resterebbero con il conteggio attuale e quello che conviene resta
-      // acceso. Solo per le coppie entro PANEL_PREVIEW_DISTANCE.
-      if (pair.active) {
-        const ahead = pair.z - crowd.position.z;
-        if (ahead > -1 && ahead < PANEL_PREVIEW_DISTANCE) {
-          pair.updateOutcome(crowd.count, game?.run);
-        }
-      }
 
       if (previousZ < pair.z && crowd.position.z >= pair.z) {
         const operation = pair.consume(crowd.position.x);
