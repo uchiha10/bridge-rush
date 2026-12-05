@@ -18,7 +18,13 @@ import {
   relicStartBonus,
   shotsPerSecond,
 } from '../docs/src/balance.js';
-import { applyOperation, flatPanelValue, panelTone } from '../docs/src/panels.js';
+import {
+  applyOperation,
+  comparePanels,
+  flatPanelValue,
+  panelTone,
+  previewOperation,
+} from '../docs/src/panels.js';
 import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
 import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
 
@@ -332,6 +338,36 @@ describe('pannelli: la scelta è una vera scelta', () => {
     expect(panelTone({ kind: 'mul', value: 2 })).toBe('percent');
     expect(panelTone({ kind: 'add', value: 12 })).toBe('flat');
     expect(panelTone({ kind: 'sub', value: 5 })).toBe('loss');
+  });
+
+  test('la previsione scritta sui cartelli sceglie il lato giusto', () => {
+    const percent = { kind: 'addPercent', value: 40 };
+    const flat = { kind: 'add', value: 12 };
+
+    // Con 10 soldati: 10 × 1,4 = 14 contro 10 + 12 = 22 → conviene il fisso.
+    const small = comparePanels(percent, flat, 10);
+    expect(small.left).toBe(14);
+    expect(small.right).toBe(22);
+    expect(small.better).toBe('right');
+
+    // Con 200 soldati: 280 contro 212 → conviene la percentuale.
+    const big = comparePanels(percent, flat, 200);
+    expect(big.left).toBe(280);
+    expect(big.right).toBe(212);
+    expect(big.better).toBe('left');
+
+    // Due lati identici: pareggio, nessuno dei due viene spento.
+    expect(comparePanels(flat, flat, 40).better).toBe('even');
+  });
+
+  test('la previsione rispetta i limiti della folla', () => {
+    const { maxCount } = CONFIG.crowd;
+
+    // Stessi limiti di Crowd.setCount: mai sotto zero, mai sopra il tetto, e
+    // troncato (non arrotondato) come il conteggio vero.
+    expect(previewOperation({ kind: 'sub', value: 5 }, 2)).toBe(0);
+    expect(previewOperation({ kind: 'mul', value: 4 }, maxCount - 1)).toBe(maxCount);
+    expect(previewOperation({ kind: 'addPercent', value: 25 }, 5)).toBe(6);
   });
 });
 
