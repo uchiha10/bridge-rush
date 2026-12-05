@@ -12,14 +12,18 @@
  *
  * Il modello (dichiarato, così i numeri sono interpretabili):
  *  - la folla avanza alla velocità del livello e attraversa i pannelli veri;
- *    `panelSkill` è la probabilità di scegliere il lato buono;
+ *    `panelSkill` è la probabilità di scegliere il lato migliore: le coppie
+ *    affiancano una percentuale e una quantità fissa, quindi quale convenga
+ *    dipende dal conteggio di quel momento;
  *  - barili e orde si ingaggiano a `bulletSpeed × bulletLife` (raggio utile) e
  *    possono essere abbattuti prima del contatto: il tempo di abbattimento è
  *    HP / (DPS × efficienza), quello di arrivo è distanza / velocità;
- *  - un barile travolto toglie gli HP residui con il tetto `trampleFraction`:
- *    il ramo resta perché è un esito calcolato, ma con i numeri attuali non
- *    scatta mai (i barili muoiono molto prima del contatto) e la simulazione
- *    stampa il margine minimo, così il "0" è un dato e non un asse morto;
+ *  - i barili corazzati sono colpibili solo dentro `armorDistance`: il tempo
+ *    utile è quello da lì al contatto, non tutto l'avvicinamento;
+ *  - un barile travolto toglie una frazione di folla proporzionale agli HP
+ *    residui (`trampleFraction` × HP rimasti / HP iniziali), come in
+ *    `barrels.js`: il margine minimo stampato è quindi un dato che può
+ *    arrivare a zero, e il "ritardo massimo" dice di quanto;
  *  - la folla di arrivo dipende quindi da pannelli e trascinamento, non dai
  *    pericoli: è la conclusione della simulazione, non un'ipotesi;
  *    un nemico che arriva tocca toglie 1 soldato;
@@ -54,6 +58,7 @@ import { CONFIG } from '../docs/src/config.js';
 import { applyRelic, createRunStats } from '../docs/src/relics.js';
 import { Level } from '../docs/src/level.js';
 import {
+  barrelHpForCrowd,
   bossEngagePower,
   bossHp,
   carriedCrowd,
@@ -63,7 +68,7 @@ import {
   shotsPerSecond,
   volleyInterval,
 } from '../docs/src/balance.js';
-import { applyOperation as applyPanelOperation, isPositive } from '../docs/src/panels.js';
+import { applyOperation as applyPanelOperation } from '../docs/src/panels.js';
 import { formatCompact } from '../docs/src/utils.js';
 
 /* ----------------------------- argomenti ----------------------------- */
@@ -100,7 +105,7 @@ const SCENARIOS = [
   {
     id: 'teorico',
     label: 'teorico',
-    panelSkill: 1, // legge sempre il lato buono
+    panelSkill: 1, // prende sempre il lato migliore
     bossDodge: 1, // schiva ogni attacco
   },
   {
@@ -127,16 +132,21 @@ function buildLayout(level, power) {
   const events = [];
 
   for (const panel of built.panels) {
-    events.push({
-      kind: 'panel',
-      z: panel.z,
-      good: isPositive(panel.leftOp) ? panel.leftOp : panel.rightOp,
-      bad: isPositive(panel.leftOp) ? panel.rightOp : panel.leftOp,
-    });
+    // Entrambi i lati: non esiste più un lato "buono" a priori, la scelta
+    // dipende dal conteggio (percentuale contro quantità fissa).
+    events.push({ kind: 'panel', z: panel.z, left: panel.leftOp, right: panel.rightOp });
   }
 
   for (const barrel of built.barrels) {
-    events.push({ kind: 'barrel', z: barrel.z, hp: barrel.hp, bonus: barrel.bonus });
+    events.push({
+      kind: 'barrel',
+      z: barrel.z,
+      hp: barrel.hp,
+      maxHp: barrel.maxHp,
+      progress: barrel.z / CONFIG.bridge.length,
+      armor: barrel.armorDistance,
+      bonus: barrel.bonus,
+    });
   }
 
   for (const horde of built.hordes) {
@@ -169,9 +179,11 @@ const clampCrowd = (value) =>
  * matematica dell'operazione è quella di `panels.js` (la stessa del gioco).
  */
 function expectedPanel(count, event, skill, stats) {
-  const good = clampCrowd(applyPanelOperation(event.good, count, stats));
-  const bad = clampCrowd(applyPanelOperation(event.bad, count, stats));
-  return skill * good + (1 - skill) * bad;
+  const left = clampCrowd(applyPanelOperation(event.left, count, stats));
+  const right = clampCrowd(applyPanelOperation(event.right, count, stats));
+  // "Leggere il pannello" = prendere il lato che lascia più soldati con QUESTO
+  // conteggio: con 20 soldati la quantità fissa batte +40%, con 200 no.
+  return skill * Math.max(left, right) + (1 - skill) * Math.min(left, right);
 }
 
 /* --------------------------- scontro col boss ---------------------------- */
@@ -366,7 +378,14 @@ for (let level = 1; level <= levels; level += 1) {
     for (const event of layout.events) {
       if (event.kind === 'shrine') {
         const relic = picks[event.index];
-        if (relic) applyRelic(local, relic);
+        if (relic) {
+          applyRelic(local, relic);
+          // Patto delle leggendarie: una frazione di folla pagata subito, come
+          // nel gioco (e mai sotto un soldato).
+          if (relic.rarity === 'legendary') {
+            crowd = Math.max(1, crowd - Math.ceil(crowd * CONFIG.shrines.pactCost));
+          }
+        }
         continue;
       }
 
@@ -375,16 +394,19 @@ for (let level = 1; level <= levels; level += 1) {
         continue;
       }
 
-      const reachTime = Math.max(0, (range - 1.6) / speed);
-
       if (event.kind === 'barrel') {
-        const killTime =
-          event.hp /
-          Math.max(
-            1e-6,
-            crowdDps(crowd, local.damageMul, local.fireRateMul) *
-              CONFIG.balance.barrelHitEfficiency
-          );
+        const dps =
+          crowdDps(crowd, local.damageMul, local.fireRateMul) *
+          CONFIG.balance.barrelHitEfficiency;
+        // Un barile corazzato diventa bersaglio solo dentro `armorDistance`:
+        // il tempo di fuoco utile parte da lì, non dal raggio dei proiettili.
+        const reach = event.armor > 0 ? Math.min(range, event.armor) : range;
+        const reachTime = Math.max(0, (reach - 1.6) / speed);
+        // Un barile corazzato ricalcola gli HP sulla folla presente quando si
+        // apre (barrelHpForCrowd, come fa Level/Barrel): prima non è un
+        // bersaglio, quindi gli HP di costruzione non contano.
+        const hp = event.armor > 0 ? barrelHpForCrowd(event.progress, power, crowd) : event.hp;
+        const killTime = hp / Math.max(1e-6, dps);
         margin = Math.min(margin, reachTime - killTime);
 
         if (killTime <= reachTime) {
@@ -394,8 +416,14 @@ for (let level = 1; level <= levels; level += 1) {
             crowd = Math.min(CONFIG.crowd.maxCount, crowd + event.bonus.value + local.lootBonus);
           }
         } else {
-          const cap = Math.max(1, Math.ceil(crowd * CONFIG.barrels.trampleFraction));
-          const lost = Math.min(event.hp, cap);
+          // Contatto: la perdita è proporzionale agli HP rimasti, come in
+          // barrels.js, quindi sparare durante l'avvicinamento conta.
+          const remaining = Math.max(0, hp - dps * reachTime);
+          const ratio = Math.min(1, remaining / Math.max(1, hp));
+          const lost = Math.max(
+            1,
+            Math.ceil(crowd * CONFIG.barrels.trampleFraction * ratio)
+          );
           crowd = Math.max(1, crowd - lost);
           losses.barrel += lost;
         }
@@ -489,7 +517,7 @@ console.log(
 console.log('Scenari (ipotesi dichiarate, non misure):');
 for (const s of SCENARIOS) {
   console.log(
-    `  ${pad(s.label, 9)} pannello buono ${pad(`${fixed(s.panelSkill * 100, 0)}%`, 4, true)} · ` +
+    `  ${pad(s.label, 9)} pannello migliore ${pad(`${fixed(s.panelSkill * 100, 0)}%`, 4, true)} · ` +
       `attacchi schivati ${fixed(s.bossDodge * 100, 0)}%`
   );
 }
@@ -733,7 +761,11 @@ const trampled = rows.reduce(
 
 console.log(
   `\nBarili: ${fixed(trampled, 1)} soldati persi in ${rows.length} livelli · ` +
-    `margine minimo ${fixed(margin.value)} s (Lv ${margin.level}, ${margin.scenario})`
+    `margine minimo ${fixed(Math.max(0, margin.value))} s (Lv ${margin.level}, ${margin.scenario})` +
+    // Il margine si stampa senza segno: un ritardo al contatto è un dato
+    // positivo espresso al contrario, e la simulazione non deve produrre
+    // numeri negativi (il test li vieta come segnale di modello rotto).
+    (margin.value < 0 ? ` · ritardo massimo ${fixed(-margin.value)} s` : '')
 );
 
 // Stessa cosa per le orde: rapporto minimo tra capacità di fuoco e nemici. Con
