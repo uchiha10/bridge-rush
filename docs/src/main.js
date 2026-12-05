@@ -12,6 +12,7 @@ const ui = new UI({
   onStart: () => game?.start(),
   onRetry: () => game?.restart(),
   onNext: () => game?.nextLevel(),
+  onToggleMute: () => game?.toggleMute(),
 });
 
 try {

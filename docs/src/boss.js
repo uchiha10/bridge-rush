@@ -9,10 +9,10 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatCompact, formatHpPercent } from './utils.js';
+import { LabelSprite, formatCompact, formatHpPercent, lerp } from './utils.js';
 
 export class Boss {
-  constructor(parent, { z, hp, effects, onDamage, onDefeated }) {
+  constructor(parent, { z, hp, effects, onDamage, onDefeated, onWeakPoint }) {
     this.z = z;
     this.maxHp = hp;
     this.hp = hp;
@@ -22,6 +22,7 @@ export class Boss {
     this.effects = effects;
     this.onDamage = onDamage;
     this.onDefeated = onDefeated;
+    this.onWeakPoint = onWeakPoint;
 
     this.phase = 1;
     this.attack = null;
@@ -30,6 +31,9 @@ export class Boss {
     this.wasActive = false;
     this.weakPointOpen = false;
     this.weakPointTimer = 0;
+    // Posizione X locale del core: 0 quando è chiuso, spostata verso la corsia
+    // dell'ultimo slam quando si apre (CONFIG.boss.coreLaneOffset).
+    this.coreTargetX = 0;
 
     this.group = new THREE.Group();
     this.group.position.set(0, 0, z);
@@ -332,6 +336,16 @@ export class Boss {
   openWeakPoint() {
     if (!this.alive) return;
 
+    // Il core si apre dove il boss ha appena colpito: chi è rimasto fermo nella
+    // corsia libera non lo centra più e deve riposizionarsi per sfruttare il
+    // moltiplicatore. Con due corsie attaccate si usa il loro centro.
+    const lanes = this.attack?.lanes ?? [];
+    const right = CONFIG.boss.laneCenters.right || 1;
+    const laneX = lanes.length
+      ? lanes.reduce((sum, name) => sum + CONFIG.boss.laneCenters[name], 0) / lanes.length
+      : 0;
+    this.coreTargetX = (laneX / right) * CONFIG.boss.coreLaneOffset;
+
     this.weakPointOpen = true;
     this.weakPointTimer = CONFIG.boss.weakPointDuration;
     this.coreTarget.active = true;
@@ -340,14 +354,18 @@ export class Boss {
     this.coreRingMaterial.opacity = 0.95;
     this.core.scale.setScalar(1.25);
 
-    this.effects.popup('PUNTO DEBOLE', 0, 4.4, this.z - 1.5, {
+    this.effects.popup('PUNTO DEBOLE', this.coreTargetX, 4.4, this.z - 1.5, {
       background: 'rgba(217, 119, 6, 0.95)',
     });
+    this.onWeakPoint?.();
   }
 
   closeWeakPoint() {
     this.weakPointOpen = false;
     this.weakPointTimer = 0;
+    // Chiuso, il core rientra al centro: il prossimo slam lo sposterà di
+    // nuovo, così lo spostamento si vede ogni volta e non solo la prima.
+    this.coreTargetX = 0;
     this.coreTarget.active = false;
     this.coreMaterial.color.set('#f59e0b');
     this.coreMaterial.emissiveIntensity = 0.35;
@@ -416,11 +434,19 @@ export class Boss {
     game.damageCrowd(
       amount,
       { x: crowd.position.x, z: crowd.position.z },
-      `-${formatCompact(amount)}`
+      `-${formatCompact(amount)}`,
+      'boss'
     );
   }
 
   updateCombat(dt, elapsed, crowd, game) {
+    // Il core scivola (mesh, anello e bersaglio insieme): muovere solo la mesh
+    // lascerebbe i colpi agganciati alla vecchia posizione.
+    const slide = 1 - Math.exp(-8 * dt);
+    this.core.position.x = lerp(this.core.position.x, this.coreTargetX, slide);
+    this.coreRing.position.x = this.core.position.x;
+    this.coreTarget.x = this.group.position.x + this.core.position.x;
+
     if (this.weakPointOpen) {
       this.weakPointTimer -= dt;
       const pulse = 1.18 + Math.sin(elapsed * 12) * 0.12;
