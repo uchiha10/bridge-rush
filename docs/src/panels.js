@@ -17,7 +17,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, clamp, formatCompact } from './utils.js';
+import { LabelSprite } from './utils.js';
 
 /** Un'operazione è positiva se aumenta (o moltiplica) la folla. */
 export function isPositive(op) {
@@ -39,27 +39,6 @@ const TONES = {
   percent: { fill: '#3b82f6', edge: '#bfdbfe', label: 'rgba(37, 99, 235, 0.94)' },
   flat: { fill: '#22c55e', edge: '#bbf7d0', label: 'rgba(22, 163, 74, 0.94)' },
   loss: { fill: '#ef4444', edge: '#fecaca', label: 'rgba(220, 38, 38, 0.94)' },
-};
-
-/**
- * Colore del lato che conviene: oro, che non è il colore di nessun tipo di
- * guadagno (blu = percentuale, verde = quantità fissa), così "questo rende di
- * più" non si confonde con "questo è una percentuale".
- */
-const BEST = {
-  edge: '#fbbf24',
-  label: 'rgba(161, 98, 7, 0.96)',
-};
-
-/**
- * Aspetto dei due lati in base al confronto: quello che conviene resta pieno e
- * luminoso, l'altro si spegne quasi del tutto. È l'indizio che si coglie senza
- * leggere i numeri.
- */
-const LOOK = {
-  best: { fill: 0.46, edge: 1, emissive: 0.9 },
-  even: { fill: 0.34, edge: 0.9, emissive: 0.55 },
-  worst: { fill: 0.15, edge: 0.3, emissive: 0.25 },
 };
 
 /**
@@ -137,28 +116,6 @@ export function formatOperation(op) {
   }
 }
 
-/**
- * Soldati che resterebbero scegliendo `op`, partendo dal conteggio attuale:
- * stessa matematica del gioco (`applyOperation`) più i limiti di
- * `Crowd.setCount`, così il numero scritto sul cartello è quello che si vedrà
- * davvero, non una stima.
- */
-export function previewOperation(op, count, run = {}) {
-  return clamp(Math.floor(applyOperation(op, count, run)), 0, CONFIG.crowd.maxCount);
-}
-
-/**
- * Confronto dei due lati con la folla attuale: `left` e `right` sono i soldati
- * che resterebbero, `better` dice quale conviene ('left', 'right' o 'even'). Il
- * lato vincente non è fisso, dipende da quanti soldati si hanno addosso.
- */
-export function comparePanels(leftOp, rightOp, count, run = {}) {
-  const left = previewOperation(leftOp, count, run);
-  const right = previewOperation(rightOp, count, run);
-  const better = left === right ? 'even' : left > right ? 'left' : 'right';
-  return { left, right, better };
-}
-
 export class PanelPair {
   constructor(parent, { z, width, height, leftOp, rightOp }) {
     this.z = z;
@@ -169,7 +126,6 @@ export class PanelPair {
     this.rightOp = rightOp;
     this.fadeMaterials = [];
     this.sides = {};
-    this.lastCompare = null;
 
     this.group = new THREE.Group();
     this.group.position.z = z;
@@ -234,74 +190,7 @@ export class PanelPair {
     this.group.add(label);
     this.fadeMaterials.push({ material: label.material, base: 1 });
 
-    // Risultato con i soldati attuali ("= 42"): è il numero che risolve la
-    // scelta, scritto sotto l'operazione. Vuoto finché la coppia non entra
-    // nella distanza di previsione (vedi updateOutcome).
-    const result = new LabelSprite({
-      height: 0.52,
-      aspect: 2.6,
-      background: 'rgba(15, 23, 42, 0.88)',
-      border: 'rgba(255, 255, 255, 0.3)',
-    });
-    result.setText('');
-    result.position.set(x, panelHeight * 0.2, -0.24);
-    this.group.add(result);
-    this.fadeMaterials.push({ material: result.material, base: 1 });
-
-    // Cartellino "MIGLIORE": lo vede solo il lato che conviene, insieme alla
-    // cornice dorata.
-    const badge = new LabelSprite({
-      height: 0.42,
-      aspect: 3.6,
-      background: 'rgba(251, 191, 36, 0.97)',
-      color: '#111827',
-      border: 'rgba(255, 255, 255, 0.6)',
-    });
-    badge.setText('');
-    badge.position.set(x, panelHeight + 0.36, -0.24);
-    this.group.add(badge);
-    this.fadeMaterials.push({ material: badge.material, base: 1 });
-
-    this.sides[side] = { x, op, tone, fill, edge, edgeMaterial, label, result, badge };
-  }
-
-  /**
-   * Scrive su ogni lato quanti soldati resterebbero con la folla attuale e
-   * mette in evidenza il lato che conviene: cornice dorata, cartellino
-   * "MIGLIORE", e l'altro lato spento. Il confronto si rifà solo quando i due
-   * numeri cambiano, perché ogni riscrittura ridisegna un canvas.
-   */
-  updateOutcome(count, run = {}) {
-    if (!this.active) return;
-
-    const { left, right, better } = comparePanels(this.leftOp, this.rightOp, count, run);
-    const key = `${left}/${right}`;
-    if (key === this.lastCompare) return;
-    this.lastCompare = key;
-
-    this.paintSide('left', left, better);
-    this.paintSide('right', right, better);
-  }
-
-  paintSide(side, value, better) {
-    const entry = this.sides[side];
-    if (!entry) return;
-
-    const isBest = better === side;
-    const look = isBest ? LOOK.best : better === 'even' ? LOOK.even : LOOK.worst;
-
-    entry.result.setText(`= ${formatCompact(value)}`, {
-      background: isBest ? BEST.label : 'rgba(15, 23, 42, 0.88)',
-    });
-
-    entry.fill.base = look.fill;
-    entry.edge.base = look.edge;
-    entry.fill.material.opacity = look.fill * this.fade;
-    entry.edge.material.opacity = look.edge * this.fade;
-    entry.fill.material.emissiveIntensity = look.emissive;
-    entry.edgeMaterial.color.set(isBest ? BEST.edge : entry.tone.edge);
-
-    entry.badge.setText(isBest ? 'MIGLIORE' : '');
+    this.sides[side] = { x, op, tone, fill, edge, edgeMaterial, label };
   }
 
   /**
