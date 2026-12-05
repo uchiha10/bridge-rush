@@ -4,8 +4,13 @@
  * Arrivando si leggono nome ed effetto di ogni reliquia; attraversando la
  * soglia la folla ottiene quella del piedistallo più vicino al suo centro
  * (come i pannelli: una sola scelta, poi il santuario si spegne).
+ *
+ * Le leggendarie hanno un prezzo ("patto", CONFIG.shrines.pactCost): una
+ * frazione della folla pagata subito. Il costo è scritto sul cartello, quindi
+ * la scelta tiene conto anche di quanti soldati ci sono.
  */
 import * as THREE from '../vendor/three.module.js';
+import { CONFIG } from './config.js';
 import { RARITIES } from './relics.js';
 import { LabelSprite } from './utils.js';
 
@@ -23,6 +28,9 @@ export class Shrine {
     // Da lontano i cartelli sono solo rumore: compaiono entro ~40 unità.
     this.labelFade = 0;
     this.choices = [];
+    this.costs = relics.map((relic) =>
+      relic.rarity === 'legendary' ? CONFIG.shrines.pactCost : 0
+    );
     this.fadeMaterials = [];
     this.labels = [];
 
@@ -144,6 +152,21 @@ export class Shrine {
 
     this.labels.push(rarityLabel, nameLabel, effectLabel);
 
+    // Prezzo del patto: solo le leggendarie lo hanno, e si legge prima di
+    // attraversare il cancello (sotto l'effetto, dove non copre il nome).
+    const cost = this.costs[index] ?? 0;
+    if (cost > 0) {
+      const costLabel = new LabelSprite({
+        height: 0.8,
+        aspect: LABEL_ASPECT,
+        background: 'rgba(180, 83, 9, 0.96)',
+      });
+      costLabel.setText(`PATTO −${Math.round(cost * 100)}% FOLLA`);
+      costLabel.position.set(x, 2.0, -0.1);
+      this.group.add(costLabel);
+      this.labels.push(costLabel);
+    }
+
     return { relic, x, index, crystal, crystalMaterial, ring, phase: index * 1.7 };
   }
 
@@ -177,7 +200,9 @@ export class Shrine {
       choice.crystal.scale.y = picked ? 2.0 : 1.35;
     }
 
-    return this.choices[best].relic;
+    // Reliquia e prezzo insieme: chi chiama applica l'una e paga l'altro nello
+    // stesso istante (il costo non deve restare appeso se la scelta è annullata).
+    return { relic: this.choices[best].relic, cost: this.costs[best] ?? 0 };
   }
 
   update(dt, elapsed, crowdZ = 0) {

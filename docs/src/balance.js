@@ -134,6 +134,26 @@ export function barrelHp(progress, power = 1) {
 }
 
 /**
+ * HP di un barile CORAZZATO nel momento in cui la corazza si apre.
+ *
+ * Un barile corazzato non è un bersaglio da lontano: se i suoi HP restassero
+ * quelli tarati sulla folla di riferimento (10-40 soldati), una folla da 200
+ * lo scioglierebbe nei pochi istanti della finestra e la corazza non
+ * cambierebbe niente. All'apertura gli HP si ricalcolano sul DPS della folla
+ * davvero presente, con la stessa logica del boss all'ingaggio: il barile
+ * resta ~`barrelSeconds` di fuoco con qualsiasi build, e la scelta vera
+ * diventa schivarlo oppure pagarne una frazione di folla.
+ *
+ * `power` è la potenza di fuoco con cui il livello ha tarato il barile (quella
+ * di inizio livello, la stessa che usa `Level.createBarrel`).
+ */
+export function barrelHpForCrowd(progress, power, crowd) {
+  const base = barrelHp(progress, power);
+  const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
+  return Math.round(clamp(base * ratio, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax));
+}
+
+/**
  * HP del boss per una durata obiettivo alla folla di fine livello.
  *
  * Come i barili, `power` è la potenza di fuoco della run (danno × cadenza
