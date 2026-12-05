@@ -15,7 +15,10 @@
     <div class="hud" id="hud">
       <div class="hud-top">
         <div class="pill level">Livello <span id="level-value">1</span></div>
-        <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
+        <div class="hud-actions">
+          <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
+          <button class="mute" id="btn-mute" type="button" aria-label="Audio" aria-pressed="false" title="Audio">🔊</button>
+        </div>
       </div>
 
       <!-- Reliquie raccolte nella run: elementi roguelike -->
@@ -40,8 +43,9 @@
         <p class="eyebrow">Hyper-casual crowd runner</p>
         <h1>BRIDGE<br />RUSH</h1>
         <p class="tagline">Guida la folla lungo il ponte, moltiplica i soldati,<br />scegli le reliquie ai santuari e abbatti il boss finale.</p>
+        <p class="record" id="record-line"></p>
         <button class="btn primary" id="btn-start" type="button">Tocca per iniziare</button>
-        <p class="footnote">Trascina con il dito o con il mouse</p>
+        <p class="footnote">Trascina con il dito o con il mouse · frecce / A-D sulla tastiera</p>
       </section>
 
       <section class="screen" data-screen="victory">
@@ -71,6 +75,7 @@
           <p class="eyebrow" id="defeat-eyebrow">Livello 1</p>
           <h2>Game Over</h2>
           <p class="tagline" id="defeat-note">La folla è stata annientata.</p>
+          <p class="record" id="defeat-record"></p>
           <button class="btn" id="btn-retry" type="button">Riprova</button>
         </div>
       </section>
