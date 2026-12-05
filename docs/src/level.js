@@ -224,11 +224,13 @@ export class Level {
         armor,
         // Corazzato: gli HP si ricalcolano sulla folla presente all'apertura
         // (come il boss all'ingaggio), altrimenti con una folla grande il
-        // barile morirebbe nei pochi istanti della finestra.
+        // barile morirebbe nei pochi istanti della finestra. Il livello entra
+        // solo nella regola dei "mezzi HP" (vedi armorHalfHpFromLevel): ai
+        // primi livelli resta un ostacolo da schivare.
         armorHp:
           armor > 0
             ? (crowdCount) =>
-                barrelHpForCrowd(z / CONFIG.bridge.length, this.power, crowdCount)
+                barrelHpForCrowd(z / CONFIG.bridge.length, this.power, crowdCount, this.number)
             : null,
         effects: this.effects,
         radius: cfg.radius,
