@@ -146,11 +146,20 @@ export function barrelHp(progress, power = 1) {
  *
  * `power` è la potenza di fuoco con cui il livello ha tarato il barile (quella
  * di inizio livello, la stessa che usa `Level.createBarrel`).
+ *
+ * `level` serve solo a decidere se vale la regola dei "mezzi HP"
+ * (`CONFIG.balance.armorHalfHpFromLevel`): la corazza lascia circa un secondo
+ * di fuoco utile contro i 2,5 s di un barile normale, quindi ai primi livelli
+ * resta un ostacolo da schivare; più avanti, con qualche reliquia addosso,
+ * diventa abbattibile. Senza `level` (strumenti, test) vale il barile intero.
  */
-export function barrelHpForCrowd(progress, power, crowd) {
+export function barrelHpForCrowd(progress, power, crowd, level = 0) {
   const base = barrelHp(progress, power);
   const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
-  return Math.round(clamp(base * ratio, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax));
+  const armorFactor = level >= CONFIG.balance.armorHalfHpFromLevel ? 0.5 : 1;
+  return Math.round(
+    clamp(base * ratio * armorFactor, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax)
+  );
 }
 
 /**
