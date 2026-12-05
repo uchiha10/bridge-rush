@@ -9,14 +9,16 @@ import { describe, expect, test } from 'bun:test';
 import { CONFIG } from '../docs/src/config.js';
 import {
   barrelHp,
+  barrelHpForCrowd,
   bossHp,
   carriedCrowd,
   crowdDps,
   fireDamage,
+  referenceCrowd,
   relicStartBonus,
   shotsPerSecond,
 } from '../docs/src/balance.js';
-import { applyOperation } from '../docs/src/panels.js';
+import { applyOperation, flatPanelValue, panelTone } from '../docs/src/panels.js';
 import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
 import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
 
@@ -115,6 +117,25 @@ describe('barrelHp', () => {
 
   test('cresce lungo il ponte', () => {
     expect(barrelHp(1, 1)).toBeGreaterThan(barrelHp(0, 1));
+  });
+});
+
+describe('barrelHpForCrowd (barili corazzati, HP all’apertura)', () => {
+  test('alla folla di riferimento vale come barrelHp', () => {
+    for (const progress of [0, 0.5, 1]) {
+      expect(barrelHpForCrowd(progress, 1, referenceCrowd(progress))).toBeCloseTo(
+        barrelHp(progress, 1),
+        -1
+      );
+    }
+  });
+
+  test('cresce con la folla presente: il barile non si scioglie nella finestra', () => {
+    const base = barrelHpForCrowd(0.5, 1, referenceCrowd(0.5));
+    expect(barrelHpForCrowd(0.5, 1, 120)).toBeGreaterThan(base);
+    expect(barrelHpForCrowd(0.5, 1, 400)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
+    // La potenza della run continua a contare, come nei barili normali.
+    expect(barrelHpForCrowd(0.5, 4, 120)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
   });
 });
 
@@ -280,6 +301,37 @@ describe('applyOperation (matematica condivisa con la simulazione)', () => {
 
   test('un guadagno nullo non attiva i bonus (next > before, non >=)', () => {
     expect(applyOperation({ kind: 'add', value: 0 }, 50, { panelBonus: 3 })).toBe(50);
+  });
+});
+
+describe('pannelli: la scelta è una vera scelta', () => {
+  test('la quantità fissa cresce con il livello', () => {
+    const { base, perLevel } = CONFIG.panels.flat;
+
+    expect(flatPanelValue(1)).toBe(base);
+    expect(flatPanelValue(2)).toBe(base + perLevel);
+    expect(flatPanelValue(10)).toBeGreaterThan(flatPanelValue(5));
+    // Livelli assurdi non devono produrre valori negativi o NaN.
+    expect(flatPanelValue(0)).toBe(base);
+    expect(Number.isFinite(flatPanelValue(-3))).toBe(true);
+    expect(flatPanelValue(-3)).toBeGreaterThanOrEqual(0);
+  });
+
+  test('il lato migliore dipende dal conteggio, non dal colore', () => {
+    const flat = { kind: 'add', value: flatPanelValue(5) };
+    const percent = { kind: 'addPercent', value: 40 };
+
+    // Con pochi soldati vince la quantità fissa, con molti la percentuale: è
+    // quello che rende la coppia una scelta e non un lato da prendere sempre.
+    expect(applyOperation(flat, 10)).toBeGreaterThan(applyOperation(percent, 10));
+    expect(applyOperation(percent, 200)).toBeGreaterThan(applyOperation(flat, 200));
+  });
+
+  test('i toni separano percentuale, quantità fissa e perdita', () => {
+    expect(panelTone({ kind: 'addPercent', value: 40 })).toBe('percent');
+    expect(panelTone({ kind: 'mul', value: 2 })).toBe('percent');
+    expect(panelTone({ kind: 'add', value: 12 })).toBe('flat');
+    expect(panelTone({ kind: 'sub', value: 5 })).toBe('loss');
   });
 });
 
