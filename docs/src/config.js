@@ -170,12 +170,17 @@ export const CONFIG = {
     // folla è ancora sotto la consistenza di riferimento e un contatto
     // costerebbe una fetta di soldati mentre si sta imparando.
     armorFromLevel: 2,
-    // Da qui in poi i corazzati valgono metà degli HP ricalcolati
-    // (`balance.barrelHpForCrowd`): con qualche reliquia di danno o di rateo si
-    // riesce ad abbatterli dentro la finestra, quindi si passa da "paga o
-    // schiva" a "paga se non hai abbastanza fuoco". Sotto restano un ostacolo
-    // da schivare.
-    armorHalfHpFromLevel: 5,
+    // Riduzione degli HP dei corazzati dal livello indicato: 0,5 = metà degli
+    // HP ricalcolati sulla folla presente (`balance.barrelHpForCrowd`). NON
+    // sono "metà di un barile normale": quello è tarato sulla folla di
+    // riferimento (10-40 soldati) e con una folla grande si scioglie in un
+    // attimo, mentre il corazzato è tarato sulla folla vera. Nello stesso punto
+    // resta quindi più duro di un normale, ed è per questo che paga il premio
+    // doppio. Da qui in poi con qualche reliquia di danno o di rateo si riesce
+    // ad abbatterli dentro la finestra; sotto la soglia il fattore è 1 e
+    // restano un ostacolo da schivare.
+    armorHpFactor: 0.5,
+    armorHpFactorFromLevel: 5,
     // Premio dei corazzati: non si possono colpire da lontano, quindi chi li
     // abbatte deve essere ripagato più che con un barile normale, altrimenti
     // conviene sempre schivarli. Moltiplica le due quantità del premio:
