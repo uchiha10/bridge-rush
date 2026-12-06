@@ -93,39 +93,41 @@ export const CONFIG = {
     minGap: 20,
     maxGap: 26,
     height: 2.4,
-    // Ogni coppia affianca una PERCENTUALE (cresce con la folla: +25%, +40%,
-    // ×2) e una QUANTITÀ FISSA (cresce con il livello). Con pochi soldati
-    // conviene il fisso, con una folla grande la percentuale: la risposta
-    // dipende dal numero che si ha in quel momento, quindi non c'è più un lato
-    // da prendere sempre (prima il blu era gratis e il rosso una punizione
-    // senza contropartita).
+    // Ogni coppia affianca una PERCENTUALE (blu: +25% o +40%) e una QUANTITÀ
+    // FISSA (verde). La percentuale cresce con la folla, il fisso con la folla
+    // tipica a quel punto del ponte: con pochi soldati conviene il fisso, con
+    // molti la percentuale, quindi non c'è più un lato da prendere sempre
+    // (prima il blu era gratis e il rosso una punizione senza contropartita).
+    // Il ×2 è fuori catalogo: raddoppiare la folla non lasciava una scelta in
+    // nessun pannello (misurato: era il lato migliore dal livello 2 in poi).
     percent: [
       { kind: 'addPercent', value: 25 },
       { kind: 'addPercent', value: 40 },
-      { kind: 'mul', value: 2 },
     ],
-    // Quantità fissa: base + perLevel × (livello - 1). Senza la crescita per
-    // livello, dal terzo in poi sarebbe sempre peggiore di una percentuale.
-    flat: { base: 8, perLevel: 4 },
-    // Primo pannello dei livelli 2+ (quello d'ingresso): qui il fisso NON è
-    // quello dei pannelli normali. Con 8 + 4 a livello, su una folla da
-    // centinaia il lato fisso perdeva sempre 2-4 volte contro +25% o +40%,
-    // quindi non era una scelta; il ×2 invece raddoppiava la folla senza
-    // contropartita. Qui il fisso vale una quota della folla tipica a quel
-    // punto del ponte e la percentuale estratta è solo +25% o +40%.
-    firstPanel: {
-      // Quota della folla tipica: sta in mezzo alle due percentuali (0,32 ≈
-      // metà fra 25% e 40%), così con la folla tipica i due lati restano entro
-      // ~±30% e vince chi conviene sul numero che si ha davvero (vincolo
-      // verificato in test/math.test.js).
-      flatCrowdShare: 0.32,
-      // Folla tipica all'ingresso del livello: modello, non una misura. Cresce
-      // come la folla del gioco e si ferma a 85, sotto il plateau misurato
-      // (~110, colonna "inizio" di tools/balance-sim.js): con il tetto a 110 il
-      // fisso restava troppo generoso nei livelli 6-9, dove la simulazione vede
-      // 66-82 soldati. Serve a dare la taglia giusta al fisso: conta il rapporto
-      // con la percentuale, non il soldato esatto.
-      crowd: { start: 10, growth: 1.7, max: 85 },
+    // Modello dichiarato della folla ai pannelli (non una misura): serve a dare
+    // la taglia giusta al lato fisso, sia al primo pannello sia ai centrali.
+    // Con il vecchio fisso (8 + 4 a livello) il lato verde perdeva sempre 2-4
+    // volte contro la percentuale da metà ponte in poi, quindi non era una
+    // scelta.
+    panelCrowd: {
+      // Folla tipica con cui si entra nel livello (colonna "inizio" della
+      // simulazione, senza più il ×2 che gonfiava la folla): 8 al livello 2,
+      // 13 al 3, 20 al 4, 28 al 5, 39 al 6, 51 al 7, 68 all'8, poi si stabilizza
+      // su ~85-90. I valori si ritarano con `tools/balance-sim.js` se cambiano
+      // le reliquie o i premi dei barili.
+      start: 8,
+      growth: 1.45,
+      max: 86,
+      // Quanto cresce la folla passando da un pannello al successivo dentro lo
+      // stesso livello: i pannelli centrali si incontrano più avanti sul ponte,
+      // con più soldati addosso (misurato: ~×1,4 per pannello, barili compresi),
+      // e il fisso deve seguirli.
+      growthPerPanel: 1.4,
+      // Quota della folla tipica usata dal fisso: sta in mezzo alle due
+      // percentuali (0,33 ≈ metà fra 25% e 40%), così con la folla tipica i due
+      // lati restano vicini e vince chi conviene sul numero che si ha davvero
+      // (vincolo verificato in test/math.test.js).
+      flatShare: 0.33,
     },
     // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
     // così la regola del pannello rosso si impara una volta sola.
