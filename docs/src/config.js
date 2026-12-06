@@ -107,6 +107,25 @@ export const CONFIG = {
     // Quantità fissa: base + perLevel × (livello - 1). Senza la crescita per
     // livello, dal terzo in poi sarebbe sempre peggiore di una percentuale.
     flat: { base: 8, perLevel: 4 },
+    // Primo pannello dei livelli 2+ (quello d'ingresso): qui il fisso NON è
+    // quello dei pannelli normali. Con 8 + 4 a livello, su una folla da
+    // centinaia il lato fisso perdeva sempre 2-4 volte contro +25% o +40%,
+    // quindi non era una scelta; il ×2 invece raddoppiava la folla senza
+    // contropartita. Qui il fisso vale una quota della folla tipica a quel
+    // punto del ponte e la percentuale estratta è solo +25% o +40%.
+    firstPanel: {
+      // Quota della folla tipica: sta in mezzo alle due percentuali (0,32 ≈
+      // metà fra 25% e 40%), così con la folla tipica i due lati restano entro
+      // ~±30% e vince chi conviene sul numero che si ha davvero (vincolo
+      // verificato in test/math.test.js).
+      flatCrowdShare: 0.32,
+      // Folla tipica all'ingresso del livello: modello, non una misura. Cresce
+      // come la folla del gioco e si ferma al plateau del trascinamento
+      // (~110, quello della colonna "inizio" di tools/balance-sim.js). Serve a
+      // dare la taglia giusta al fisso: conta il rapporto con la percentuale,
+      // non il soldato esatto.
+      crowd: { start: 10, growth: 1.7, max: 110 },
+    },
     // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
     // così la regola del pannello rosso si impara una volta sola.
     tutorial: { good: { kind: 'add', value: 10 }, bad: { kind: 'sub', value: 5 } },
