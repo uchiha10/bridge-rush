@@ -390,9 +390,14 @@ export const CONFIG = {
     // Limiti di sicurezza per non generare HP assurdi. Alti apposta: gli HP
     // crescono con la potenza della run, quindi il tetto è un paracadute per
     // build estreme, non una bilancia.
+    // Devono restare SOPRA il pavimento di durata (bossMinSeconds), che ha
+    // sempre l'ultima parola: con 5 M il boss scavalcava il tetto già dal
+    // livello 15 (~165 M di pavimento al 30) e il numero non diceva più la
+    // verità. Il tetto dei barili vale per gli HP alla folla di riferimento
+    // (la base), non per il ricalcolo sulla folla presente dei corazzati.
     barrelHpMin: 12,
-    barrelHpMax: 1000000,
+    barrelHpMax: 50000000,
     bossHpMin: 80,
-    bossHpMax: 5000000,
+    bossHpMax: 500000000,
   },
 };
