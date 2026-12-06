@@ -7,12 +7,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import {
-  PanelPair,
-  firstPanelFlat,
-  firstPanelPercents,
-  flatPanelValue,
-} from './panels.js';
+import { PanelPair, panelFlat } from './panels.js';
 import { Barrel } from './barrels.js';
 import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
@@ -97,6 +92,7 @@ export class Level {
     const sequence = ['panel', 'barrel', 'horde', 'panel', 'barrel', 'horde', 'panel', 'barrel', 'horde'];
     let z = cfg.panels.firstZ;
     let step = 0;
+    let panelIndex = 0;
     let shrineIndex = 0;
 
     while (z < endZ) {
@@ -111,10 +107,13 @@ export class Level {
       const type = sequence[step % sequence.length];
 
       if (type === 'panel') {
-        // Il primo pannello di ogni livello ha una coppia sua: tutorial al
-        // livello 1 (+10 contro −5), dagli altri il fisso sulla folla tipica e
-        // la percentuale senza ×2 (vedi CONFIG.panels.firstPanel).
-        this.addPanelPair(z, width, step === 0 ? (this.number === 1 ? 'tutorial' : 'first') : 'normal');
+        // Il primo pannello del livello 1 è il tutorial (+10 contro −5); tutti
+        // gli altri alternano +25%/+40% a una quantità fissa che segue la folla
+        // tipica di quel punto del ponte, primo pannello e centrali compresi
+        // (vedi CONFIG.panels.panelCrowd).
+        const mode = step === 0 && this.number === 1 ? 'tutorial' : 'normal';
+        this.addPanelPair(z, width, mode, panelIndex);
+        panelIndex += 1;
         z += randRange(this.rng, cfg.panels.minGap, cfg.panels.maxGap);
       } else if (type === 'barrel') {
         this.addBarrel(z, width);
@@ -138,7 +137,7 @@ export class Level {
     });
   }
 
-  addPanelPair(z, width, mode = 'normal') {
+  addPanelPair(z, width, mode = 'normal', index = 0) {
     const cfg = CONFIG.panels;
     let leftOp;
     let rightOp;
@@ -153,15 +152,11 @@ export class Level {
     } else {
       // Percentuale contro quantità fissa: la scelta si risolve con il
       // conteggio che si ha addosso in quel momento. Il lato si alterna, così
-      // non c'è un lato da prendere a memoria. Al primo pannello dei livelli 2+
-      // il fisso vale una quota della folla tipica e non esce il ×2, così i due
-      // lati restano vicini (vedi CONFIG.panels.firstPanel).
-      const first = mode === 'first';
-      const percent = pick(this.rng, first ? firstPanelPercents() : cfg.percent);
-      const flat = {
-        kind: 'add',
-        value: first ? firstPanelFlat(this.number) : flatPanelValue(this.number),
-      };
+      // non c'è un lato da prendere a memoria. Il fisso vale una quota della
+      // folla tipica a quel punto del ponte (cresce con i livelli e con i
+      // pannelli già passati) e il ×2 non esiste (CONFIG.panels.panelCrowd).
+      const percent = pick(this.rng, cfg.percent);
+      const flat = { kind: 'add', value: panelFlat(this.number, index) };
       const percentOnLeft = this.rng() < 0.5;
       leftOp = percentOnLeft ? percent : flat;
       rightOp = percentOnLeft ? flat : percent;
