@@ -226,8 +226,8 @@ export class Level {
         // Corazzato: gli HP si ricalcolano sulla folla presente all'apertura
         // (come il boss all'ingaggio), altrimenti con una folla grande il
         // barile morirebbe nei pochi istanti della finestra. Il livello entra
-        // solo nella regola dei "mezzi HP" (vedi armorHalfHpFromLevel): ai
-        // primi livelli resta un ostacolo da schivare.
+        // solo nel fattore degli HP (vedi armorHpFactorFromLevel): ai primi
+        // livelli resta un ostacolo da schivare.
         armorHp:
           armor > 0
             ? (crowdCount) =>
