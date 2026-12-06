@@ -11,6 +11,7 @@ import {
   barrelBonus,
   barrelHp,
   barrelHpForCrowd,
+  bossEngagePower,
   bossHp,
   carriedCrowd,
   crowdDps,
@@ -192,6 +193,25 @@ describe('barrelBonus (premio dei barili, corazzati compresi)', () => {
     expect(barrelBonus(relicChance - 1e-9, false)).toEqual({ kind: 'relic' });
     expect(barrelBonus(relicChance + 1e-9, false).kind).not.toBe('relic');
     expect(armorRelicChance).toBeGreaterThan(relicChance);
+  });
+});
+
+describe('bossEngagePower (riferimento condiviso da boss e barili corazzati)', () => {
+  test('livello 1: potenza di inizio livello, come sempre', () => {
+    const run = { damageMul: 4, fireRateMul: 2 };
+    expect(bossEngagePower(1, 1, run)).toBe(1);
+  });
+
+  test('dagli altri livelli conta la potenza corrente della run', () => {
+    // Le reliquie raccolte a metà livello alzano il DPS, quindi anche gli HP
+    // dei corazzati e del boss si ritarano su quella potenza.
+    expect(bossEngagePower(3, 1, { damageMul: 4, fireRateMul: 2 })).toBe(8);
+    expect(bossEngagePower(2, 2, { damageMul: 1, fireRateMul: 1 })).toBe(1);
+  });
+
+  test('senza run (strumenti) resta la potenza di inizio livello', () => {
+    expect(bossEngagePower(3, 1, null)).toBe(1);
+    expect(bossEngagePower(8, 2.5, undefined)).toBe(2.5);
   });
 });
 
