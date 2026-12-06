@@ -13,7 +13,13 @@ import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { Boss } from './boss.js';
-import { barrelBonus, barrelHp, barrelHpForCrowd, bossEngagePower, bossHp } from './balance.js';
+import {
+  barrelBonus,
+  barrelHp,
+  barrelHpForCrowd,
+  bossEngagePower,
+  bossHpForLevel,
+} from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
 export class Level {
@@ -129,7 +135,7 @@ export class Level {
     this.boss = new Boss(this.root, {
       z: bossZ,
       // Valore base (folla di riferimento): viene riscritto all'ingaggio.
-      hp: bossHp(this.power),
+      hp: bossHpForLevel(this.number, this.power, CONFIG.balance.referenceCrowdEnd),
       effects: this.effects,
       onDamage: this.onBossDamaged,
       onDefeated: this.onBossDefeated,
@@ -351,8 +357,9 @@ export class Level {
     // potenza corrente della run: le reliquie raccolte nei santuari del livello
     // alzano il DPS, quindi senza questo gli HP resterebbero tarati su una
     // potenza più bassa e il pavimento di bossMinSeconds non varrebbe. Il
-    // livello 1 è il riferimento della curva e usa `referenceCrowdEnd`, quindi
-    // tiene i valori di sempre: vedi bossHp.
+    // livello 1 usa `referenceCrowdEnd` e la sua riduzione
+    // (`bossFirstLevelScale`), perché ci si arriva con meno folla: vedi
+    // bossHpForLevel.
     if (this.boss) {
       const engageZ = this.boss.z - CONFIG.movement.stopBeforeBoss - 1.5;
       const engaged = this.boss.alive && crowd.position.z >= engageZ;
@@ -366,7 +373,7 @@ export class Level {
         // balance.js perché la usa anche la simulazione, e lo stesso valore
         // (`engagePower`) è quello con cui si ritarano i corazzati.
         const power = this.engagePower;
-        this.boss.setMaxHp(bossHp(power, bossCrowd));
+        this.boss.setMaxHp(bossHpForLevel(this.number, power, bossCrowd));
         this.onBossEngaged?.();
         this.onBossDamaged?.(this.boss.hp, this.boss.maxHp);
       }
