@@ -166,15 +166,19 @@ export function barrelHpForCrowd(progress, power, crowd, level = 0) {
 /**
  * Premio di un barile, dato il sorteggio `roll` in [0, 1).
  *
- * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga
- * `CONFIG.barrels.armorRewardMul` volte tanto: più soldati, fuoco rapido più
- * lungo e probabilità di reliquia moltiplicata. Sta qui e non in `Level`
- * perché è una regola numerica: così si può provare senza costruire il 3D.
+ * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga più
+ * soldati e un fuoco rapido più lungo (`armorRewardMul`) e ha una sua
+ * probabilità di reliquia (`armorRelicChance`): la reliquia resta una sola,
+ * quindi non c'è niente da raddoppiare. Sta qui e non in `Level` perché è una
+ * regola numerica: così si può provare senza costruire il 3D.
  */
 export function barrelBonus(roll, armored = false) {
-  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul } = CONFIG.barrels;
+  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul, armorRelicChance } =
+    CONFIG.barrels;
   const mul = armored ? armorRewardMul : 1;
-  const relic = Math.min(1, relicChance * mul);
+  // Ogni probabilità è quella scritta nel config, senza moltiplicatori: il
+  // numero nella configurazione è esattamente quello che succede.
+  const relic = armored ? armorRelicChance : relicChance;
 
   if (roll < relic) return { kind: 'relic' };
   if (roll < relic + rapidFireChance) {
