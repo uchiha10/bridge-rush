@@ -156,14 +156,26 @@ export const CONFIG = {
     trampleFraction: 0.3,
     // Barili corazzati: non si possono colpire da lontano, la corazza si apre
     // solo a questa distanza dalla folla. Diventano un ostacolo da schivare
-    // oppure da finire negli ultimi secondi: con 12 unità a 7,2 u/s si hanno
-    // ~1,5 s di fuoco utile, meno dei `barrelSeconds` (2,5) di un barile
-    // integro: chi non si sposta paga una frazione di folla. All'apertura gli
-    // HP si ritarano sulla folla presente (`balance.barrelHpForCrowd`), come
-    // il boss all'ingaggio, altrimenti con una folla grande il barile si
-    // scioglierebbe nella finestra e la corazza non cambierebbe nulla.
+    // oppure da finire negli ultimi secondi: la finestra utile va da qui al
+    // contatto, (armorDistance − raggio folla ~1,6)/velocità, cioè ~1,4 s a
+    // velocità iniziale e ~1,0 s a quella massima, contro i `barrelSeconds`
+    // (2,5) di un barile integro: chi non si sposta paga una frazione di
+    // folla. All'apertura gli HP si ritarano sulla folla presente
+    // (`balance.barrelHpForCrowd`), come il boss all'ingaggio, altrimenti con
+    // una folla grande il barile si scioglierebbe nella finestra e la corazza
+    // non cambierebbe nulla.
     armorChance: 0.55,
     armorDistance: 12,
+    // Dal livello indicato i barili possono nascere corazzati: al primo la
+    // folla è ancora sotto la consistenza di riferimento e un contatto
+    // costerebbe una fetta di soldati mentre si sta imparando.
+    armorFromLevel: 2,
+    // Da qui in poi i corazzati valgono metà degli HP ricalcolati
+    // (`balance.barrelHpForCrowd`): con qualche reliquia di danno o di rateo si
+    // riesce ad abbatterli dentro la finestra, quindi si passa da "paga o
+    // schiva" a "paga se non hai abbastanza fuoco". Sotto restano un ostacolo
+    // da schivare.
+    armorHalfHpFromLevel: 5,
     // Premio dei corazzati: non si possono colpire da lontano, quindi chi li
     // abbatte deve essere ripagato più che con un barile normale, altrimenti
     // conviene sempre schivarli. Moltiplica i soldati del premio, la durata
@@ -329,13 +341,8 @@ export const CONFIG = {
     barrelHitEfficiency: 0.62,
     bossHitEfficiency: 0.95,
 
-    // I barili corazzati hanno poco fuoco utile (la corazza si apre a 12 unità,
-    // ~1 s prima del contatto) mentre un barile normale chiede 2,5 s: sotto
-    // questo livello restano quindi un ostacolo da schivare. Da qui in poi
-    // valgono metà HP, così con qualche reliquia di danno/rateo si riesce ad
-    // abbatterli dentro la finestra: si passa da "paga o schiva" a "paga se
-    // non hai abbastanza fuoco".
-    armorHalfHpFromLevel: 5,
+    // Le regole dei barili corazzati (proporzione, premi e soglie di livello)
+    // stanno in CONFIG.barrels.
 
     // Durate obiettivo alla folla di riferimento.
     barrelSeconds: 2.5,
