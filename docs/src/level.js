@@ -40,6 +40,10 @@ export class Level {
     // Potenza di fuoco della run all'inizio del livello (danno × cadenza
     // delle reliquie): è la base degli HP dei barili, vedi balance.js.
     this.power = power;
+    // Potenza corrente, aggiornata a ogni frame: è il riferimento con cui si
+    // ritarano gli HP dei corazzati all'apertura e del boss all'ingaggio
+    // (bossEngagePower), così una regola sola per entrambi.
+    this.engagePower = power;
     this.onPanel = onPanel;
     this.onBarrelDestroyed = onBarrelDestroyed;
     this.onShrinePick = onShrinePick;
@@ -223,15 +227,21 @@ export class Level {
         hp,
         bonus,
         armor,
-        // Corazzato: gli HP si ricalcolano sulla folla presente all'apertura
-        // (come il boss all'ingaggio), altrimenti con una folla grande il
-        // barile morirebbe nei pochi istanti della finestra. Il livello entra
-        // solo nel fattore degli HP (vedi armorHpFactorFromLevel): ai primi
-        // livelli resta un ostacolo da schivare.
+        // Corazzato: gli HP si ricalcolano all'apertura sulla folla presente e
+        // sulla potenza corrente della run, con la stessa regola del boss
+        // all'ingaggio (`engagePower`), altrimenti con una folla grande o con
+        // una build forte il barile morirebbe nei pochi istanti della
+        // finestra. Il livello entra solo nel fattore degli HP (vedi
+        // armorHpFactorFromLevel): ai primi livelli resta da schivare.
         armorHp:
           armor > 0
             ? (crowdCount) =>
-                barrelHpForCrowd(z / CONFIG.bridge.length, this.power, crowdCount, this.number)
+                barrelHpForCrowd(
+                  z / CONFIG.bridge.length,
+                  this.engagePower,
+                  crowdCount,
+                  this.number
+                )
             : null,
         effects: this.effects,
         radius: cfg.radius,
@@ -277,6 +287,11 @@ export class Level {
         if (operation) this.onPanel?.(operation);
       }
     }
+
+    // Potenza corrente della run: barili corazzati e boss si tarano con la
+    // stessa regola (bossEngagePower), così le reliquie raccolte a metà livello
+    // contano per entrambi. Al livello 1 resta quella di inizio livello.
+    this.engagePower = bossEngagePower(this.number, this.power, game?.run);
 
     // --- Barili: schiacciati se la folla li tocca.
     for (const barrel of this.barrels) {
@@ -339,8 +354,9 @@ export class Level {
         // Livello 1: potenza e folla di riferimento, quindi valori sempre
         // identici anche se arrivassero reliquie prima del boss. Dagli altri
         // livelli conta la potenza corrente della run; la regola sta in
-        // balance.js perché la usa anche la simulazione.
-        const power = bossEngagePower(this.number, this.power, game?.run);
+        // balance.js perché la usa anche la simulazione, e lo stesso valore
+        // (`engagePower`) è quello con cui si ritarano i corazzati.
+        const power = this.engagePower;
         this.boss.setMaxHp(bossHp(power, bossCrowd));
         this.onBossEngaged?.();
         this.onBossDamaged?.(this.boss.hp, this.boss.maxHp);
