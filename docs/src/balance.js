@@ -257,3 +257,18 @@ export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
   const tuned = clamp(hp, bossHpMin, bossHpMax);
   return Math.round(Math.max(tuned, floor));
 }
+
+/**
+ * HP del boss di un livello, con la regola di ingaggio del gioco.
+ *
+ * Al primo livello la folla di riferimento non c'è ancora: si arriva con una
+ * ventina di soldati, quindi lo scontro con gli HP di sempre durava molto più
+ * che negli altri livelli (era il più lungo della run). `bossFirstLevelScale`
+ * accorcia solo quel boss; dagli altri livelli gli HP sono quelli tarati sulla
+ * folla che si ha davvero addosso (`bossHp`).
+ */
+export function bossHpForLevel(level, power, crowd) {
+  const hp = bossHp(power, crowd);
+  if (level !== 1) return hp;
+  return Math.round(hp * CONFIG.balance.bossFirstLevelScale);
+}
