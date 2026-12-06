@@ -145,6 +145,22 @@ describe('barrelHpForCrowd (barili corazzati, HP all’apertura)', () => {
     expect(barrelHpForCrowd(0.5, 4, 120)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
   });
 
+  test('il tetto non taglia il ricalcolo sulla folla presente', () => {
+    // Il tetto vale per la base (folla di riferimento), non per il corazzato
+    // ricalcolato sulla folla che ha addosso: se tagliasse anche quello, con
+    // una folla grande il barile tornerebbe un bersaglio qualunque e la corazza
+    // sparirebbe in un attimo.
+    const { barrelHpMax } = CONFIG.balance;
+    const crowd = CONFIG.crowd.maxCount;
+    const level = CONFIG.barrels.armorHpFactorFromLevel;
+
+    expect(barrelHpForCrowd(0.5, 1e6, crowd, level)).toBeGreaterThan(barrelHpMax);
+    // Da quella soglia in poi vale la riduzione dei corazzati, non il contrario.
+    expect(barrelHpForCrowd(0.5, 1e6, crowd, level)).toBeLessThan(
+      barrelHpForCrowd(0.5, 1e6, crowd, level - 1)
+    );
+  });
+
   test('dal livello indicato vale il fattore degli HP (senza livello: barile intero)', () => {
     // Soglia e fattore dal config: cambiarli non rompe il test.
     const { armorHpFactor, armorHpFactorFromLevel } = CONFIG.barrels;
@@ -262,7 +278,7 @@ describe('bossHp', () => {
   test('il tetto degli HP non taglia la durata minima', () => {
     const { bossHpMax, bossMinSeconds, bossHitEfficiency } = CONFIG.balance;
     const crowd = CONFIG.balance.referenceCrowdEnd;
-    const power = 1e5; // qui il pavimento supera il tetto
+    const power = 1e8; // qui il pavimento supera il tetto
     const hp = bossHp(power, crowd);
     const dps = crowdDps(crowd) * power * bossHitEfficiency;
 
