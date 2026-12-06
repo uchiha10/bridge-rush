@@ -106,8 +106,10 @@ export class Level {
       const type = sequence[step % sequence.length];
 
       if (type === 'panel') {
-        // Il primo pannello è sempre "facile" (+10 contro -5): serve da tutorial.
-        this.addPanelPair(z, width, step === 0);
+        // Tutorial solo nel primissimo pannello del livello 1: +10 contro −5.
+        // Dagli altri livelli il primo pannello è una coppia normale, perché
+        // +10 su qualche centinaio di soldati non sarebbe più una scelta.
+        this.addPanelPair(z, width, this.number === 1 && step === 0);
         z += randRange(this.rng, cfg.panels.minGap, cfg.panels.maxGap);
       } else if (type === 'barrel') {
         this.addBarrel(z, width);
@@ -137,9 +139,10 @@ export class Level {
     let rightOp;
 
     if (tutorial) {
-      // Prima coppia: +10 contro −5, cioè premio contro punizione. È l'unica
-      // coppia con un lato rosso, e serve solo a imparare che il rosso è un
-      // costo.
+      // Prima coppia della run: +10 contro −5, cioè premio contro punizione.
+      // È l'unica coppia con un lato rosso e serve una volta sola a imparare
+      // che il rosso è un costo; dai livelli successivi resterebbe ferma a
+      // quei valori mentre la folla cresce, quindi lì non si usa.
       leftOp = cfg.tutorial.good;
       rightOp = cfg.tutorial.bad;
     } else {
