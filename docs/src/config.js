@@ -383,9 +383,9 @@ export const CONFIG = {
     // folla di ingaggio consumerebbe in questi secondi. Serve perché con il
     // trascinamento la folla cresce e il boss dei livelli alti moriva in 1,5 s,
     // prima del primo slam: punto debole e schivate non esistevano. Il livello
-    // 1 resta invariato, perché a potenza 1 la soglia (228 HP) è sotto i 608
+    // 1 resta invariato, perché a potenza 1 la soglia (342 HP) è sotto i 608
     // HP del suo boss.
-    bossMinSeconds: 3,
+    bossMinSeconds: 4.5,
 
     // Primo livello: si arriva al boss con una ventina di soldati, non con i 40
     // di riferimento, quindi con gli HP di sempre lo scontro durava ~16 s,
