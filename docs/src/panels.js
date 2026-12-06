@@ -9,7 +9,10 @@
  *
  * La prima coppia del livello 1 resta "premio contro punizione" (+10 / −5): il
  * pannello rosso si impara una volta sola e poi non compare più, invece di
- * essere un lato che nessuno sceglie mai.
+ * essere un lato che nessuno sceglie mai. Il primo pannello dei livelli 2+ ha
+ * una coppia sua: il fisso vale una quota della folla tipica di quel punto e la
+ * percentuale è solo +25% o +40% (mai ×2), così i due lati restano vicini
+ * invece di essere decisi in partenza (vedi CONFIG.panels.firstPanel).
  *
  * Quando la folla attraversa la coppia, si applica UNA sola operazione (quella
  * del lato in cui si trova il centro folla) e la coppia si spegne, così non si
@@ -49,6 +52,40 @@ const TONES = {
 export function flatPanelValue(level) {
   const { base, perLevel } = CONFIG.panels.flat;
   return Math.round(base + perLevel * Math.max(0, level - 1));
+}
+
+/**
+ * Folla tipica con cui si arriva al primo pannello di un livello (z =
+ * `panels.firstZ`: prima non c'è nessun ostacolo). È un modello dichiarato in
+ * `CONFIG.panels.firstPanel.crowd`, non una misura: serve a dare una taglia al
+ * fisso del primo pannello, che altrimenti resterebbe tarato su una folla
+ * cresciuta di dieci volte nel frattempo.
+ */
+export function typicalCrowdAtFirstPanel(level) {
+  const { start, growth, max } = CONFIG.panels.firstPanel.crowd;
+  return Math.min(max, start * Math.pow(growth, Math.max(0, level - 2)));
+}
+
+/**
+ * Quantità fissa del PRIMO pannello dei livelli 2+: una quota
+ * (`flatCrowdShare`) della folla tipica a quel punto del ponte.
+ *
+ * Con il fisso dei pannelli normali (8 + 4 a livello) il lato fisso era
+ * sempre perdente o sempre vincente a seconda del livello, quindi non era una
+ * scelta. Con la quota in mezzo alle due percentuali i due lati restano entro
+ * un margine ragionevole e vince chi conviene sul numero che si ha addosso.
+ */
+export function firstPanelFlat(level) {
+  const { flatCrowdShare } = CONFIG.panels.firstPanel;
+  return Math.max(1, Math.round(typicalCrowdAtFirstPanel(level) * flatCrowdShare));
+}
+
+/**
+ * Percentuali ammesse nel primo pannello: le stesse del catalogo tranne ×2,
+ * che su una folla intera raddoppierebbe la folla senza contropartita.
+ */
+export function firstPanelPercents() {
+  return CONFIG.panels.percent.filter((op) => op.kind !== 'mul');
 }
 
 /**
