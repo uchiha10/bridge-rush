@@ -387,6 +387,13 @@ export const CONFIG = {
     // HP del suo boss.
     bossMinSeconds: 3,
 
+    // Primo livello: si arriva al boss con una ventina di soldati, non con i 40
+    // di riferimento, quindi con gli HP di sempre lo scontro durava ~16 s,
+    // il più lungo della run. Questa riduzione riporta il primo boss sui
+    // ~11 s; gli altri livelli non la usano, perché i loro HP si tarano sulla
+    // folla che hanno davvero addosso.
+    bossFirstLevelScale: 0.73,
+
     // Limiti di sicurezza per non generare HP assurdi. Alti apposta: gli HP
     // crescono con la potenza della run, quindi il tetto è un paracadute per
     // build estreme, non una bilancia.
