@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CONFIG } from '../docs/src/config.js';
 import {
+  barrelBonus,
   barrelHp,
   barrelHpForCrowd,
   bossHp,
@@ -136,6 +137,55 @@ describe('barrelHpForCrowd (barili corazzati, HP all’apertura)', () => {
     expect(barrelHpForCrowd(0.5, 1, 400)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
     // La potenza della run continua a contare, come nei barili normali.
     expect(barrelHpForCrowd(0.5, 4, 120)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
+  });
+
+  test('dal livello delle armature valgono metà HP (senza livello: barile intero)', () => {
+    // Soglia dal config: cambiarla non rompe il test.
+    const { armorHalfHpFromLevel } = CONFIG.barrels;
+    const crowd = 200;
+    const full = barrelHpForCrowd(0.5, 1, crowd, armorHalfHpFromLevel - 1);
+    const half = barrelHpForCrowd(0.5, 1, crowd, armorHalfHpFromLevel);
+
+    // Senza `level` (strumenti, test) resta il comportamento di sempre.
+    expect(barrelHpForCrowd(0.5, 1, crowd)).toBe(full);
+    expect(half).toBeCloseTo(full * 0.5, -1);
+    expect(half).toBeLessThan(full);
+  });
+});
+
+describe('barrelBonus (premio dei barili, corazzati compresi)', () => {
+  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul } = CONFIG.barrels;
+
+  test('il corazzato paga di più: soldati e durata del fuoco rapido', () => {
+    expect(armorRewardMul).toBeGreaterThan(1);
+
+    // Roll alto: nessuna reliquia, nessun fuoco rapido, quindi soldati.
+    const normal = barrelBonus(0.99, false);
+    const armored = barrelBonus(0.99, true);
+    expect(normal.kind).toBe('soldiers');
+    expect(normal.value).toBe(bonusSoldiers);
+    expect(armored.kind).toBe('soldiers');
+    expect(armored.value).toBe(Math.round(bonusSoldiers * armorRewardMul));
+
+    // Roll dentro la finestra del fuoco rapido: il corazzato dura di più.
+    const rfNormal = barrelBonus(relicChance + rapidFireChance / 2, false);
+    const rfArmored = barrelBonus(
+      Math.min(1, relicChance * armorRewardMul) + rapidFireChance / 2,
+      true
+    );
+    expect(rfNormal).toEqual({
+      kind: 'rapidFire',
+      seconds: CONFIG.combat.rapidFireDuration,
+    });
+    expect(rfArmored.seconds).toBe(CONFIG.combat.rapidFireDuration * armorRewardMul);
+  });
+
+  test('la reliquia resta una sola: il corazzato ne ha solo più probabilità', () => {
+    // Appena sotto la soglia del corazzato: per lui è reliquia, per il normale
+    // è già fuoco rapido. Non esiste un premio "doppia reliquia".
+    const nearBoundary = relicChance * armorRewardMul - 1e-9;
+    expect(barrelBonus(nearBoundary, true)).toEqual({ kind: 'relic' });
+    expect(barrelBonus(nearBoundary, false).kind).toBe('rapidFire');
   });
 });
 
