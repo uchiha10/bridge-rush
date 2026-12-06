@@ -22,11 +22,9 @@ import {
 } from '../docs/src/balance.js';
 import {
   applyOperation,
-  firstPanelFlat,
-  firstPanelPercents,
-  flatPanelValue,
+  panelFlat,
   panelTone,
-  typicalCrowdAtFirstPanel,
+  typicalCrowdAtPanel,
 } from '../docs/src/panels.js';
 import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
 import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
@@ -388,20 +386,16 @@ describe('applyOperation (matematica condivisa con la simulazione)', () => {
 });
 
 describe('pannelli: la scelta è una vera scelta', () => {
-  test('la quantità fissa cresce con il livello', () => {
-    const { base, perLevel } = CONFIG.panels.flat;
-
-    expect(flatPanelValue(1)).toBe(base);
-    expect(flatPanelValue(2)).toBe(base + perLevel);
-    expect(flatPanelValue(10)).toBeGreaterThan(flatPanelValue(5));
+  test('la quantità fissa cresce con il livello e con i pannelli', () => {
+    expect(panelFlat(10)).toBeGreaterThan(panelFlat(5));
+    expect(panelFlat(3)).toBeGreaterThan(panelFlat(2));
     // Livelli assurdi non devono produrre valori negativi o NaN.
-    expect(flatPanelValue(0)).toBe(base);
-    expect(Number.isFinite(flatPanelValue(-3))).toBe(true);
-    expect(flatPanelValue(-3)).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(panelFlat(-3))).toBe(true);
+    expect(panelFlat(-3)).toBeGreaterThanOrEqual(1);
   });
 
   test('il lato migliore dipende dal conteggio, non dal colore', () => {
-    const flat = { kind: 'add', value: flatPanelValue(5) };
+    const flat = { kind: 'add', value: panelFlat(5) };
     const percent = { kind: 'addPercent', value: 40 };
 
     // Con pochi soldati vince la quantità fissa, con molti la percentuale: è
@@ -418,60 +412,71 @@ describe('pannelli: la scelta è una vera scelta', () => {
   });
 });
 
-describe('primo pannello dei livelli 2+ (fisso sulla folla tipica, niente ×2)', () => {
-  const { start, max } = CONFIG.panels.firstPanel.crowd;
+describe('pannelli dei livelli 2+ (fisso sulla folla tipica, niente ×2)', () => {
+  const { start, max, growthPerPanel, flatShare } = CONFIG.panels.panelCrowd;
 
-  test('il fisso segue la folla tipica e cresce con i livelli', () => {
-    expect(typicalCrowdAtFirstPanel(2)).toBe(start);
-    expect(typicalCrowdAtFirstPanel(30)).toBe(max);
-    expect(typicalCrowdAtFirstPanel(6)).toBeGreaterThan(typicalCrowdAtFirstPanel(3));
+  test('il fisso segue la folla tipica, che cresce con livello e pannelli', () => {
+    expect(typicalCrowdAtPanel(2)).toBe(start);
+    expect(typicalCrowdAtPanel(30)).toBe(max);
+    expect(typicalCrowdAtPanel(6)).toBeGreaterThan(typicalCrowdAtPanel(3));
 
-    expect(firstPanelFlat(4)).toBe(
-      Math.round(typicalCrowdAtFirstPanel(4) * CONFIG.panels.firstPanel.flatCrowdShare)
+    // I pannelli centrali si incontrano più avanti sul ponte, con la folla
+    // cresciuta di un pannello, quindi anche il fisso cresce.
+    expect(typicalCrowdAtPanel(6, 1)).toBeCloseTo(
+      typicalCrowdAtPanel(6, 0) * growthPerPanel,
+      6
     );
-    expect(firstPanelFlat(6)).toBeGreaterThan(firstPanelFlat(4));
-    expect(firstPanelFlat(1)).toBeGreaterThanOrEqual(1);
+    expect(panelFlat(6, 2)).toBeGreaterThan(panelFlat(6, 0));
+
+    expect(panelFlat(4, 1)).toBe(Math.round(typicalCrowdAtPanel(4, 1) * flatShare));
+    expect(panelFlat(6)).toBeGreaterThan(panelFlat(4));
+    expect(panelFlat(1)).toBeGreaterThanOrEqual(1);
   });
 
-  test('il ×2 non compare: restano +25% e +40%', () => {
-    const percents = firstPanelPercents();
-
-    expect(CONFIG.panels.percent.some((op) => op.kind === 'mul')).toBe(true);
-    expect(percents).toHaveLength(CONFIG.panels.percent.length - 1);
-    expect(percents.every((op) => op.kind === 'addPercent')).toBe(true);
+  test('il ×2 non esiste più in nessun pannello', () => {
+    expect(CONFIG.panels.percent.some((op) => op.kind === 'mul')).toBe(false);
+    expect(CONFIG.panels.percent.map((op) => op.value)).toEqual([25, 40]);
   });
 
   test('con la folla tipica i due lati restano entro un margine ragionevole', () => {
     for (let level = 2; level <= 16; level += 1) {
-      const crowd = typicalCrowdAtFirstPanel(level);
-      const flatGain = firstPanelFlat(level);
+      for (let index = 0; index < 3; index += 1) {
+        const crowd = typicalCrowdAtPanel(level, index);
+        const flatGain = panelFlat(level, index);
 
-      for (const percent of firstPanelPercents()) {
-        const percentGain = (crowd * percent.value) / 100;
-        const ratio =
-          Math.max(flatGain, percentGain) / Math.min(flatGain, percentGain);
+        // Il cartello arrotonda il fisso al soldato: il confronto si fa sulla
+        // quota esatta, e poi si controlla che l'arrotondamento non sposti il
+        // lato di più di mezzo soldato.
+        expect(Math.abs(flatGain - crowd * flatShare)).toBeLessThanOrEqual(0.5);
 
-        // Nessun lato domina: il migliore vale al massimo 1,4 volte l'altro.
-        expect(ratio).toBeLessThan(1.4);
+        for (const percent of CONFIG.panels.percent) {
+          const percentGain = (crowd * percent.value) / 100;
+          const exactFlat = crowd * flatShare;
+          const ratio =
+            Math.max(exactFlat, percentGain) / Math.min(exactFlat, percentGain);
+
+          // Nessun lato domina: il migliore vale al massimo 1,35 volte l'altro.
+          expect(ratio).toBeLessThan(1.35);
+        }
       }
     }
   });
 
-  test('il fisso dei pannelli normali uscirebbe dalla banda: la quota lo sostituisce', () => {
+  test('il vecchio fisso (8 + 4 a livello) usciva dalla banda', () => {
     for (const level of [3, 4, 5]) {
-      const crowd = typicalCrowdAtFirstPanel(level);
-      const [low, high] = firstPanelPercents()
+      const crowd = typicalCrowdAtPanel(level);
+      const [low, high] = CONFIG.panels.percent
         .map((op) => (crowd * op.value) / 100)
         .sort((a, b) => a - b);
 
+      // Il fisso nuovo cade fra +25% e +40%, quindi nessuno dei due lati è
+      // conveniente in partenza.
+      expect(panelFlat(level)).toBeGreaterThanOrEqual(low);
+      expect(panelFlat(level)).toBeLessThanOrEqual(high);
+
       // Con 8 + 4 a livello il fisso stava sopra la percentuale più alta (a
       // questi livelli vale più del doppio di +25%): era quello il problema.
-      expect(flatPanelValue(level)).toBeGreaterThan(high);
-
-      // Quello nuovo cade fra +25% e +40%, quindi nessuno dei due lati è
-      // conveniente in partenza.
-      expect(firstPanelFlat(level)).toBeGreaterThanOrEqual(low);
-      expect(firstPanelFlat(level)).toBeLessThanOrEqual(high);
+      expect(8 + 4 * (level - 1)).toBeGreaterThan(high);
     }
   });
 });
