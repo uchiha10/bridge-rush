@@ -7,7 +7,12 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { PanelPair, flatPanelValue } from './panels.js';
+import {
+  PanelPair,
+  firstPanelFlat,
+  firstPanelPercents,
+  flatPanelValue,
+} from './panels.js';
 import { Barrel } from './barrels.js';
 import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
@@ -106,10 +111,10 @@ export class Level {
       const type = sequence[step % sequence.length];
 
       if (type === 'panel') {
-        // Tutorial solo nel primissimo pannello del livello 1: +10 contro −5.
-        // Dagli altri livelli il primo pannello è una coppia normale, perché
-        // +10 su qualche centinaio di soldati non sarebbe più una scelta.
-        this.addPanelPair(z, width, this.number === 1 && step === 0);
+        // Il primo pannello di ogni livello ha una coppia sua: tutorial al
+        // livello 1 (+10 contro −5), dagli altri il fisso sulla folla tipica e
+        // la percentuale senza ×2 (vedi CONFIG.panels.firstPanel).
+        this.addPanelPair(z, width, step === 0 ? (this.number === 1 ? 'tutorial' : 'first') : 'normal');
         z += randRange(this.rng, cfg.panels.minGap, cfg.panels.maxGap);
       } else if (type === 'barrel') {
         this.addBarrel(z, width);
@@ -133,12 +138,12 @@ export class Level {
     });
   }
 
-  addPanelPair(z, width, tutorial = false) {
+  addPanelPair(z, width, mode = 'normal') {
     const cfg = CONFIG.panels;
     let leftOp;
     let rightOp;
 
-    if (tutorial) {
+    if (mode === 'tutorial') {
       // Prima coppia della run: +10 contro −5, cioè premio contro punizione.
       // È l'unica coppia con un lato rosso e serve una volta sola a imparare
       // che il rosso è un costo; dai livelli successivi resterebbe ferma a
@@ -148,9 +153,15 @@ export class Level {
     } else {
       // Percentuale contro quantità fissa: la scelta si risolve con il
       // conteggio che si ha addosso in quel momento. Il lato si alterna, così
-      // non c'è un lato da prendere a memoria.
-      const percent = pick(this.rng, cfg.percent);
-      const flat = { kind: 'add', value: flatPanelValue(this.number) };
+      // non c'è un lato da prendere a memoria. Al primo pannello dei livelli 2+
+      // il fisso vale una quota della folla tipica e non esce il ×2, così i due
+      // lati restano vicini (vedi CONFIG.panels.firstPanel).
+      const first = mode === 'first';
+      const percent = pick(this.rng, first ? firstPanelPercents() : cfg.percent);
+      const flat = {
+        kind: 'add',
+        value: first ? firstPanelFlat(this.number) : flatPanelValue(this.number),
+      };
       const percentOnLeft = this.rng() < 0.5;
       leftOp = percentOnLeft ? percent : flat;
       rightOp = percentOnLeft ? flat : percent;
