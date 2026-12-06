@@ -13,6 +13,7 @@ import {
   barrelHpForCrowd,
   bossEngagePower,
   bossHp,
+  bossHpForLevel,
   carriedCrowd,
   crowdDps,
   fireDamage,
@@ -284,6 +285,22 @@ describe('bossHp', () => {
 
     expect(hp).toBeGreaterThan(bossHpMax);
     expect(hp / dps).toBeGreaterThanOrEqual(bossMinSeconds - 0.01);
+  });
+
+  test('il primo livello ha la sua riduzione, gli altri no', () => {
+    const { bossFirstLevelScale } = CONFIG.balance;
+    const reference = CONFIG.balance.referenceCrowdEnd;
+
+    // Primo livello: folla di riferimento e riduzione dedicata (ci si arriva
+    // con meno soldati, quindi lo scontro era il più lungo della run).
+    expect(bossHpForLevel(1, 1, reference)).toBe(
+      Math.round(bossHp(1, reference) * bossFirstLevelScale)
+    );
+    expect(bossHpForLevel(1, 1, reference)).toBeLessThan(bossHp(1, reference));
+
+    // Dagli altri livelli nessuna riduzione: contano potenza e folla vere.
+    expect(bossHpForLevel(2, 3, 120)).toBe(bossHp(3, 120));
+    expect(bossHpForLevel(9, 5, 200)).toBe(bossHp(5, 200));
   });
 
   test('la soglia non tocca il livello 1', () => {
