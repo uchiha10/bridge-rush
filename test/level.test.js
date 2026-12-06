@@ -8,7 +8,7 @@ import '../tools/dom-stub.js';
 import * as THREE from '../docs/vendor/three.module.js';
 import { Level } from '../docs/src/level.js';
 import { CONFIG } from '../docs/src/config.js';
-import { bossHp } from '../docs/src/balance.js';
+import { bossHp, bossHpForLevel } from '../docs/src/balance.js';
 
 function makeLevel(number, power) {
   const scene = new THREE.Scene();
@@ -58,9 +58,12 @@ describe('Level: HP del boss all’ingaggio', () => {
 
     const boss = engage(level, crowd, run);
 
-    // Livello 1: folla di riferimento (40) e potenza 1, come sempre.
-    expect(boss.maxHp).toBe(bossHp(1, CONFIG.balance.referenceCrowdEnd));
-    expect(boss.maxHp).not.toBe(bossHp(3, CONFIG.balance.referenceCrowdEnd));
+    // Livello 1: folla di riferimento (40), potenza 1 e la riduzione del primo
+    // livello (al boss si arriva con meno soldati).
+    const reference = CONFIG.balance.referenceCrowdEnd;
+    expect(boss.maxHp).toBe(bossHpForLevel(1, 1, reference));
+    expect(boss.maxHp).toBeLessThan(bossHp(1, reference));
+    expect(boss.maxHp).not.toBe(bossHpForLevel(3, 3, reference));
     level.dispose();
   });
 });
