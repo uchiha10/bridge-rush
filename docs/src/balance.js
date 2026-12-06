@@ -166,9 +166,15 @@ export function barrelHpForCrowd(progress, power, crowd, level = 0) {
   const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
   const { armorHpFactorFromLevel, armorHpFactor } = CONFIG.barrels;
   const armorFactor = level >= armorHpFactorFromLevel ? armorHpFactor : 1;
-  return Math.round(
-    clamp(base * ratio * armorFactor, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax)
-  );
+
+  // `barrelHpMax` limita gli HP alla folla di riferimento (dentro `barrelHp`),
+  // non il ricalcolo sulla folla presente: tagliare anche questo riportava il
+  // corazzato a un barile qualunque appena la folla cresceva (con i numeri
+  // attuali dal livello 20, dove la finestra della corazza lo scioglieva in un
+  // attimo). Come per il boss il tetto è un paracadute per build assurde, non
+  // un limite alla durata di fuoco: il ricalcolo serve proprio a tenerla.
+  const hp = base * ratio * armorFactor;
+  return Math.round(Math.max(hp, CONFIG.balance.barrelHpMin));
 }
 
 /**
