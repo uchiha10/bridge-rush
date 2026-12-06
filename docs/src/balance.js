@@ -148,18 +148,39 @@ export function barrelHp(progress, power = 1) {
  * di inizio livello, la stessa che usa `Level.createBarrel`).
  *
  * `level` serve solo a decidere se vale la regola dei "mezzi HP"
- * (`CONFIG.balance.armorHalfHpFromLevel`): la corazza lascia circa un secondo
- * di fuoco utile contro i 2,5 s di un barile normale, quindi ai primi livelli
- * resta un ostacolo da schivare; più avanti, con qualche reliquia addosso,
- * diventa abbattibile. Senza `level` (strumenti, test) vale il barile intero.
+ * (`CONFIG.barrels.armorHalfHpFromLevel`): la corazza lascia la finestra
+ * descritta da `armorDistance` (~1,4 s a velocità iniziale, ~1,0 s a quella
+ * massima) contro i 2,5 s di un barile normale, quindi ai primi livelli resta
+ * un ostacolo da schivare; più avanti, con qualche reliquia addosso, diventa
+ * abbattibile. Senza `level` (strumenti, test) vale il barile intero.
  */
 export function barrelHpForCrowd(progress, power, crowd, level = 0) {
   const base = barrelHp(progress, power);
   const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
-  const armorFactor = level >= CONFIG.balance.armorHalfHpFromLevel ? 0.5 : 1;
+  const armorFactor = level >= CONFIG.barrels.armorHalfHpFromLevel ? 0.5 : 1;
   return Math.round(
     clamp(base * ratio * armorFactor, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax)
   );
+}
+
+/**
+ * Premio di un barile, dato il sorteggio `roll` in [0, 1).
+ *
+ * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga
+ * `CONFIG.barrels.armorRewardMul` volte tanto: più soldati, fuoco rapido più
+ * lungo e probabilità di reliquia moltiplicata. Sta qui e non in `Level`
+ * perché è una regola numerica: così si può provare senza costruire il 3D.
+ */
+export function barrelBonus(roll, armored = false) {
+  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul } = CONFIG.barrels;
+  const mul = armored ? armorRewardMul : 1;
+  const relic = Math.min(1, relicChance * mul);
+
+  if (roll < relic) return { kind: 'relic' };
+  if (roll < relic + rapidFireChance) {
+    return { kind: 'rapidFire', seconds: CONFIG.combat.rapidFireDuration * mul };
+  }
+  return { kind: 'soldiers', value: Math.round(bonusSoldiers * mul) };
 }
 
 /**
