@@ -178,9 +178,13 @@ export const CONFIG = {
     armorHalfHpFromLevel: 5,
     // Premio dei corazzati: non si possono colpire da lontano, quindi chi li
     // abbatte deve essere ripagato più che con un barile normale, altrimenti
-    // conviene sempre schivarli. Moltiplica i soldati del premio, la durata
-    // del fuoco rapido e la probabilità di trovarci una reliquia (18% → 36%).
+    // conviene sempre schivarli. Moltiplica le due quantità del premio:
+    // soldati (5 → 10) e durata del fuoco rapido (6 → 12 s).
     armorRewardMul: 2,
+    // Probabilità di reliquia dei corazzati, scritta per esteso: la reliquia
+    // resta una sola, quindi non c'è niente da raddoppiare e qui il numero è
+    // direttamente quello che succede (36% dei barili corazzati).
+    armorRelicChance: 0.36,
     // Ogni tanto uno "sbarramento": due barili affiancati sullo stesso lato,
     // metà ponte chiuso, quindi bisogna passare dall'altra parte.
     barricadeChance: 0.3,
