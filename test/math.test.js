@@ -139,17 +139,21 @@ describe('barrelHpForCrowd (barili corazzati, HP all’apertura)', () => {
     expect(barrelHpForCrowd(0.5, 4, 120)).toBeGreaterThan(barrelHpForCrowd(0.5, 1, 120));
   });
 
-  test('dal livello delle armature valgono metà HP (senza livello: barile intero)', () => {
-    // Soglia dal config: cambiarla non rompe il test.
-    const { armorHalfHpFromLevel } = CONFIG.barrels;
+  test('dal livello indicato vale il fattore degli HP (senza livello: barile intero)', () => {
+    // Soglia e fattore dal config: cambiarli non rompe il test.
+    const { armorHpFactor, armorHpFactorFromLevel } = CONFIG.barrels;
     const crowd = 200;
-    const full = barrelHpForCrowd(0.5, 1, crowd, armorHalfHpFromLevel - 1);
-    const half = barrelHpForCrowd(0.5, 1, crowd, armorHalfHpFromLevel);
+    const full = barrelHpForCrowd(0.5, 1, crowd, armorHpFactorFromLevel - 1);
+    const reduced = barrelHpForCrowd(0.5, 1, crowd, armorHpFactorFromLevel);
 
     // Senza `level` (strumenti, test) resta il comportamento di sempre.
     expect(barrelHpForCrowd(0.5, 1, crowd)).toBe(full);
-    expect(half).toBeCloseTo(full * 0.5, -1);
-    expect(half).toBeLessThan(full);
+    expect(reduced).toBeCloseTo(full * armorHpFactor, -1);
+    expect(reduced).toBeLessThan(full);
+
+    // Il fattore non rende il corazzato "metà di un barile normale": quello
+    // è tarato sulla folla di riferimento, il corazzato sulla folla presente.
+    expect(reduced).toBeGreaterThan(barrelHp(0.5, 1));
   });
 });
 
