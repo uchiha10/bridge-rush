@@ -3,7 +3,8 @@
 Prototipo giocabile di crowd runner 3D verticale in stile Last War, fatto con Three.js.
 Guida la folla lungo un ponte, passa sui pannelli matematici per moltiplicare i soldati
 (il primo è sempre `+10 / −5`, gli altri affiancano una percentuale e una quantità fissa:
-quale convenga dipende dai soldati che hai in quel momento), evita i barili — alcuni
+quale convenga dipende dai soldati che hai in quel momento, quindi la scelta va
+letta e calcolata: nessun cartello dice quale lato è meglio), evita i barili — alcuni
 corazzati, che si aprono solo da vicino — affronta le orde (dai livelli alti arrivano
 anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
@@ -131,18 +132,18 @@ modello senza punto debole). Il ciclo degli attacchi è quello vero di `boss.js`
 cicli da 1,2 s, cioè sempre. La tabella "precedente → ciclo → con core" isola i due
 effetti per livello: la colonna `precedente` è il modello con il solo cooldown come
 periodo, `ciclo` aggiunge il periodo vero, `con core` aggiunge il punto debole, `totale`
-è la somma. Il boss ha anche una durata minima (`balance.bossMinSeconds`, 3 s): gli HP
+è la somma. Il boss ha anche una durata minima (`balance.bossMinSeconds`, 4,5 s): gli HP
 non scendono sotto quelli che il DPS di ingaggio consumerebbe in quei secondi, così ai
 livelli alti arriva almeno il primo slam e punto debole e schivate contano. Il livello 1
-resta invariato, perché la soglia (228 HP) è sotto i suoi 608. La tabella `Salve
+resta invariato, perché la soglia (342 HP) è sotto i suoi 608. La tabella `Salve
 discrete` rifà lo scontro a colpi veri (salve ogni `fireInterval` diviso la cadenza
 delle reliquie, con la fase della prima provata su tutto l'intervallo) e mostra due
 basi: prima con gli HP tarati a inizio livello, ora con gli HP ricalcolati
 all'ingaggio con la potenza corrente (reliquie del livello comprese, come fa
-`Level.update`). Con la correzione la durata resta 2,63-2,82 s a tutti i livelli
-(Δ entro ±1,7%), nessuno muore prima del primo slam e il core incassa 8-17 salve. Il tetto
-degli HP (`bossHpMax`) limita gli HP di progetto ma non il pavimento: da Lv 15 gli HP
-lo superano (20,6 M a Lv 20) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
+`Level.update`). Con la correzione la durata resta 3,58-3,87 s a tutti i livelli
+(Δ entro ±0,9%), nessuno muore prima del primo slam e il core incassa 23-191 salve. Il
+tetto degli HP (`bossHpMax`, 500 M) limita gli HP di progetto ma non il pavimento: entro
+il livello 30 non viene toccato (283 M al 30) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
 margine minimo (secondi di fuoco per i barili, capacità di fuoco rispetto ai nemici per le
 orde). Per i barili il tempo utile parte dall'apertura della corazza, non dal raggio dei
 proiettili, e un contatto costa una frazione di folla proporzionale agli HP residui: il
