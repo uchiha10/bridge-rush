@@ -147,17 +147,22 @@ export function barrelHp(progress, power = 1) {
  * `power` è la potenza di fuoco con cui il livello ha tarato il barile (quella
  * di inizio livello, la stessa che usa `Level.createBarrel`).
  *
- * `level` serve solo a decidere se vale la regola dei "mezzi HP"
- * (`CONFIG.barrels.armorHalfHpFromLevel`): la corazza lascia la finestra
- * descritta da `armorDistance` (~1,4 s a velocità iniziale, ~1,0 s a quella
- * massima) contro i 2,5 s di un barile normale, quindi ai primi livelli resta
- * un ostacolo da schivare; più avanti, con qualche reliquia addosso, diventa
- * abbattibile. Senza `level` (strumenti, test) vale il barile intero.
+ * `level` serve solo a decidere se vale la riduzione dei corazzati
+ * (`CONFIG.barrels.armorHpFactorFromLevel` e `armorHpFactor`): la corazza
+ * lascia la finestra descritta da `armorDistance` (~1,4 s a velocità iniziale,
+ * ~1,0 s a quella massima) contro i 2,5 s di un barile normale, quindi ai
+ * primi livelli resta un ostacolo da schivare; più avanti, con qualche
+ * reliquia addosso, diventa abbattibile. La frazione non è "metà di un barile
+ * normale": i barili normali sono tarati sulla folla di riferimento, questo
+ * sulla folla presente, quindi nello stesso punto un corazzato resta più duro
+ * di un normale (ed è per questo che paga il premio doppio). Senza `level`
+ * (strumenti, test) vale il barile intero.
  */
 export function barrelHpForCrowd(progress, power, crowd, level = 0) {
   const base = barrelHp(progress, power);
   const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
-  const armorFactor = level >= CONFIG.barrels.armorHalfHpFromLevel ? 0.5 : 1;
+  const { armorHpFactorFromLevel, armorHpFactor } = CONFIG.barrels;
+  const armorFactor = level >= armorHpFactorFromLevel ? armorHpFactor : 1;
   return Math.round(
     clamp(base * ratio * armorFactor, CONFIG.balance.barrelHpMin, CONFIG.balance.barrelHpMax)
   );
