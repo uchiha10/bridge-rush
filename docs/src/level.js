@@ -13,7 +13,7 @@ import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { Boss } from './boss.js';
-import { barrelHp, barrelHpForCrowd, bossEngagePower, bossHp } from './balance.js';
+import { barrelBonus, barrelHp, barrelHpForCrowd, bossEngagePower, bossHp } from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
 export class Level {
@@ -202,25 +202,19 @@ export class Level {
     const targetHp = barrelHp(z / CONFIG.bridge.length, this.power);
     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
     // Barili corazzati: non colpibili da lontano, la corazza si apre solo
-    // quando la folla è dentro `armorDistance`. Dal livello 2: al primo la
-    // folla è ancora sotto la consistenza di riferimento e un contatto
-    // costerebbe una fetta di soldati mentre si sta imparando.
-    const armor = this.number >= 2 && this.rng() < cfg.armorChance ? cfg.armorDistance : 0;
+    // quando la folla è dentro `armorDistance`. Da `armorFromLevel` in poi: ai
+    // primi livelli la folla è sotto la consistenza di riferimento e un
+    // contatto costerebbe una fetta di soldati mentre si sta imparando.
+    const armor =
+      this.number >= cfg.armorFromLevel && this.rng() < cfg.armorChance
+        ? cfg.armorDistance
+        : 0;
 
     // Premio del barile (CONFIG.barrels): barile "tesoro" raro che lascia una
-    // reliquia, altrimenti fuoco rapido o soldati. Un corazzato paga
-    // `armorRewardMul` volte tanto (più soldati, fuoco rapido più lungo, doppia
-    // probabilità di reliquia): senza premio extra converrebbe sempre schivarlo,
-    // visto che la corazza lascia un solo secondo di fuoco utile.
-    const rewardMul = armor > 0 ? cfg.armorRewardMul : 1;
-    const relicChance = Math.min(1, cfg.relicChance * rewardMul);
-    const roll = this.rng();
-    const bonus =
-      roll < relicChance
-        ? { kind: 'relic' }
-        : roll < relicChance + cfg.rapidFireChance
-          ? { kind: 'rapidFire', seconds: CONFIG.combat.rapidFireDuration * rewardMul }
-          : { kind: 'soldiers', value: Math.round(cfg.bonusSoldiers * rewardMul) };
+    // reliquia, altrimenti fuoco rapido o soldati. Un corazzato paga di più
+    // (`armorRewardMul`): senza premio extra converrebbe sempre schivarlo,
+    // visto che la corazza lascia una finestra di fuoco più corta.
+    const bonus = barrelBonus(this.rng(), armor > 0);
 
     this.barrels.push(
       new Barrel(this.root, {
