@@ -20,7 +20,14 @@ import {
   relicStartBonus,
   shotsPerSecond,
 } from '../docs/src/balance.js';
-import { applyOperation, flatPanelValue, panelTone } from '../docs/src/panels.js';
+import {
+  applyOperation,
+  firstPanelFlat,
+  firstPanelPercents,
+  flatPanelValue,
+  panelTone,
+  typicalCrowdAtFirstPanel,
+} from '../docs/src/panels.js';
 import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
 import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
 
@@ -408,6 +415,64 @@ describe('pannelli: la scelta è una vera scelta', () => {
     expect(panelTone({ kind: 'mul', value: 2 })).toBe('percent');
     expect(panelTone({ kind: 'add', value: 12 })).toBe('flat');
     expect(panelTone({ kind: 'sub', value: 5 })).toBe('loss');
+  });
+});
+
+describe('primo pannello dei livelli 2+ (fisso sulla folla tipica, niente ×2)', () => {
+  const { start, max } = CONFIG.panels.firstPanel.crowd;
+
+  test('il fisso segue la folla tipica e cresce con i livelli', () => {
+    expect(typicalCrowdAtFirstPanel(2)).toBe(start);
+    expect(typicalCrowdAtFirstPanel(30)).toBe(max);
+    expect(typicalCrowdAtFirstPanel(6)).toBeGreaterThan(typicalCrowdAtFirstPanel(3));
+
+    expect(firstPanelFlat(4)).toBe(
+      Math.round(typicalCrowdAtFirstPanel(4) * CONFIG.panels.firstPanel.flatCrowdShare)
+    );
+    expect(firstPanelFlat(6)).toBeGreaterThan(firstPanelFlat(4));
+    expect(firstPanelFlat(1)).toBeGreaterThanOrEqual(1);
+  });
+
+  test('il ×2 non compare: restano +25% e +40%', () => {
+    const percents = firstPanelPercents();
+
+    expect(CONFIG.panels.percent.some((op) => op.kind === 'mul')).toBe(true);
+    expect(percents).toHaveLength(CONFIG.panels.percent.length - 1);
+    expect(percents.every((op) => op.kind === 'addPercent')).toBe(true);
+  });
+
+  test('con la folla tipica i due lati restano entro un margine ragionevole', () => {
+    for (let level = 2; level <= 16; level += 1) {
+      const crowd = typicalCrowdAtFirstPanel(level);
+      const flatGain = firstPanelFlat(level);
+
+      for (const percent of firstPanelPercents()) {
+        const percentGain = (crowd * percent.value) / 100;
+        const ratio =
+          Math.max(flatGain, percentGain) / Math.min(flatGain, percentGain);
+
+        // Nessun lato domina: il migliore vale al massimo 1,4 volte l'altro.
+        expect(ratio).toBeLessThan(1.4);
+      }
+    }
+  });
+
+  test('il fisso dei pannelli normali uscirebbe dalla banda: la quota lo sostituisce', () => {
+    for (const level of [3, 4, 5]) {
+      const crowd = typicalCrowdAtFirstPanel(level);
+      const [low, high] = firstPanelPercents()
+        .map((op) => (crowd * op.value) / 100)
+        .sort((a, b) => a - b);
+
+      // Con 8 + 4 a livello il fisso stava sopra la percentuale più alta (a
+      // questi livelli vale più del doppio di +25%): era quello il problema.
+      expect(flatPanelValue(level)).toBeGreaterThan(high);
+
+      // Quello nuovo cade fra +25% e +40%, quindi nessuno dei due lati è
+      // conveniente in partenza.
+      expect(firstPanelFlat(level)).toBeGreaterThanOrEqual(low);
+      expect(firstPanelFlat(level)).toBeLessThanOrEqual(high);
+    }
   });
 });
 
