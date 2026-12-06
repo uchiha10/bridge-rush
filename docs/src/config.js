@@ -120,11 +120,12 @@ export const CONFIG = {
       // verificato in test/math.test.js).
       flatCrowdShare: 0.32,
       // Folla tipica all'ingresso del livello: modello, non una misura. Cresce
-      // come la folla del gioco e si ferma al plateau del trascinamento
-      // (~110, quello della colonna "inizio" di tools/balance-sim.js). Serve a
-      // dare la taglia giusta al fisso: conta il rapporto con la percentuale,
-      // non il soldato esatto.
-      crowd: { start: 10, growth: 1.7, max: 110 },
+      // come la folla del gioco e si ferma a 85, sotto il plateau misurato
+      // (~110, colonna "inizio" di tools/balance-sim.js): con il tetto a 110 il
+      // fisso restava troppo generoso nei livelli 6-9, dove la simulazione vede
+      // 66-82 soldati. Serve a dare la taglia giusta al fisso: conta il rapporto
+      // con la percentuale, non il soldato esatto.
+      crowd: { start: 10, growth: 1.7, max: 85 },
     },
     // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
     // così la regola del pannello rosso si impara una volta sola.
