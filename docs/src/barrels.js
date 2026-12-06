@@ -18,6 +18,11 @@
 import * as THREE from '../vendor/three.module.js';
 import { LabelSprite, formatHpPercent } from './utils.js';
 
+/** Colore del bonus: viola reliquia, oro fuoco rapido, verde soldati. */
+function bonusColor(kind) {
+  return kind === 'relic' ? '#a855f7' : kind === 'rapidFire' ? '#fbbf24' : '#34d399';
+}
+
 export class Barrel {
   constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed, armor = 0, armorHp = null }) {
     this.z = z;
@@ -70,9 +75,8 @@ export class Barrel {
       this.group.add(band);
     }
 
-    // Anello a terra: oro = fuoco rapido, verde = +soldati, viola = reliquia.
-    const ringColor =
-      bonus.kind === 'relic' ? '#a855f7' : bonus.kind === 'rapidFire' ? '#fbbf24' : '#34d399';
+    // Anello a terra, stesso colore del simbolo (bonusColor).
+    const ringColor = bonusColor(bonus.kind);
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(radius * 1.02, radius * 1.28, 24),
       new THREE.MeshBasicMaterial({
@@ -164,8 +168,7 @@ export class Barrel {
 
   /** Simbolo geometrico del bonus, sopra il barile. */
   createSymbol(bonus) {
-    const color =
-      bonus.kind === 'relic' ? '#a855f7' : bonus.kind === 'rapidFire' ? '#fbbf24' : '#34d399';
+    const color = bonusColor(bonus.kind);
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -283,9 +286,10 @@ export class Barrel {
     this.ring.rotation.z = elapsed * 1.2;
     this.label.position.y = 2.75 + Math.sin(elapsed * 2.5) * 0.05;
     this.symbol.rotation.y = elapsed * (this.open ? 2.2 : 0.7);
-    this.symbol.position.y = 2.05 + Math.sin(elapsed * 2.2) * 0.06;
-    if (this.premiumBadge) {
-      this.premiumBadge.position.y = 2.02 + Math.sin(elapsed * 2.2) * 0.06;
-    }
+    // Simbolo e cartellino "×2" oscillano insieme: una sola sinusoide, con il
+    // cartellino un filo più in basso.
+    const bob = Math.sin(elapsed * 2.2) * 0.06;
+    this.symbol.position.y = 2.05 + bob;
+    if (this.premiumBadge) this.premiumBadge.position.y = 2.02 + bob;
   }
 }
