@@ -3,16 +3,16 @@
  *
  * Ogni coppia è una SCELTA fra due guadagni diversi, non fra un premio e una
  * punizione: una percentuale (blu) e una quantità fissa (verde). La percentuale
- * cresce con la folla, la quantità fissa no (cresce con il livello): con pochi
- * soldati conviene la seconda, con una folla grande la prima. Il lato non è
- * fisso, quindi vanno letti i cartelli.
+ * cresce con la folla, la quantità fissa con la folla tipica a quel punto del
+ * ponte: con pochi soldati conviene la seconda, con una folla grande la prima.
+ * Il lato non è fisso, quindi vanno letti i cartelli.
  *
  * La prima coppia del livello 1 resta "premio contro punizione" (+10 / −5): il
  * pannello rosso si impara una volta sola e poi non compare più, invece di
- * essere un lato che nessuno sceglie mai. Il primo pannello dei livelli 2+ ha
- * una coppia sua: il fisso vale una quota della folla tipica di quel punto e la
- * percentuale è solo +25% o +40% (mai ×2), così i due lati restano vicini
- * invece di essere decisi in partenza (vedi CONFIG.panels.firstPanel).
+ * essere un lato che nessuno sceglie mai. Dai livelli 2+ ogni coppia affianca
+ * +25% o +40% a un fisso che vale una quota della folla tipica a quel punto del
+ * ponte (primo pannello e centrali compresi), così i due lati restano vicini
+ * invece di essere decisi in partenza (vedi CONFIG.panels.panelCrowd).
  *
  * Quando la folla attraversa la coppia, si applica UNA sola operazione (quella
  * del lato in cui si trova il centro folla) e la coppia si spegne, così non si
@@ -45,47 +45,34 @@ const TONES = {
 };
 
 /**
- * Soldati della quantità fissa di un pannello, al livello dato. Cresce con il
- * livello: se restasse costante, appena la folla supera qualche decina la
- * percentuale sarebbe sempre la scelta giusta e il dilemma sparirebbe.
- */
-export function flatPanelValue(level) {
-  const { base, perLevel } = CONFIG.panels.flat;
-  return Math.round(base + perLevel * Math.max(0, level - 1));
-}
-
-/**
- * Folla tipica con cui si arriva al primo pannello di un livello (z =
- * `panels.firstZ`: prima non c'è nessun ostacolo). È un modello dichiarato in
- * `CONFIG.panels.firstPanel.crowd`, non una misura: serve a dare una taglia al
- * fisso del primo pannello, che altrimenti resterebbe tarato su una folla
+ * Folla tipica con cui si arriva a un pannello del livello. L'indice 0 è il
+ * primo pannello (z = `panels.firstZ`: prima non c'è nessun ostacolo), i
+ * pannelli centrali vengono più avanti sul ponte, quindi `growthPerPanel` per
+ * ogni coppia già passata: dopo ogni pannello restano ~+32% di soldati (fisso
+ * o percentuale), e la folla che si incontra dopo è quella cresciuta.
+ *
+ * È un modello dichiarato in `CONFIG.panels.panelCrowd`, non una misura: serve
+ * a dare una taglia al fisso, che altrimenti resterebbe tarato su una folla
  * cresciuta di dieci volte nel frattempo.
  */
-export function typicalCrowdAtFirstPanel(level) {
-  const { start, growth, max } = CONFIG.panels.firstPanel.crowd;
-  return Math.min(max, start * Math.pow(growth, Math.max(0, level - 2)));
+export function typicalCrowdAtPanel(level, index = 0) {
+  const { start, growth, max, growthPerPanel } = CONFIG.panels.panelCrowd;
+  const entry = Math.min(max, start * Math.pow(growth, Math.max(0, level - 2)));
+  return entry * Math.pow(growthPerPanel, Math.max(0, index));
 }
 
 /**
- * Quantità fissa del PRIMO pannello dei livelli 2+: una quota
- * (`flatCrowdShare`) della folla tipica a quel punto del ponte.
+ * Quantità fissa di un pannello: una quota (`flatShare`) della folla tipica a
+ * quel punto del ponte.
  *
- * Con il fisso dei pannelli normali (8 + 4 a livello) il lato fisso era
- * sempre perdente o sempre vincente a seconda del livello, quindi non era una
- * scelta. Con la quota in mezzo alle due percentuali i due lati restano entro
- * un margine ragionevole e vince chi conviene sul numero che si ha addosso.
+ * Con il vecchio fisso (8 + 4 a livello) il lato verde era sempre perdente o
+ * sempre vincente a seconda del livello, quindi non era una scelta. Con la
+ * quota in mezzo alle due percentuali i due lati restano entro un margine
+ * ragionevole e vince chi conviene sul numero che si ha addosso.
  */
-export function firstPanelFlat(level) {
-  const { flatCrowdShare } = CONFIG.panels.firstPanel;
-  return Math.max(1, Math.round(typicalCrowdAtFirstPanel(level) * flatCrowdShare));
-}
-
-/**
- * Percentuali ammesse nel primo pannello: le stesse del catalogo tranne ×2,
- * che su una folla intera raddoppierebbe la folla senza contropartita.
- */
-export function firstPanelPercents() {
-  return CONFIG.panels.percent.filter((op) => op.kind !== 'mul');
+export function panelFlat(level, index = 0) {
+  const { flatShare } = CONFIG.panels.panelCrowd;
+  return Math.max(1, Math.round(typicalCrowdAtPanel(level, index) * flatShare));
 }
 
 /**
