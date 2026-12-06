@@ -58,7 +58,8 @@ export function firePower(stats) {
  * potenza di inizio livello e quindi sui valori di sempre.
  *
  * È qui e non in `Level` perché la usa anche la simulazione: una regola sola,
- * così le due non possono divergere.
+ * così le due non possono divergere. Da `Level.engagePower` la usano anche i
+ * barili corazzati, che ritarano gli HP all'apertura.
  */
 export function bossEngagePower(level, startPower, run) {
   return level > 1 && run ? firePower(run) : startPower;
@@ -144,8 +145,10 @@ export function barrelHp(progress, power = 1) {
  * resta ~`barrelSeconds` di fuoco con qualsiasi build, e la scelta vera
  * diventa schivarlo oppure pagarne una frazione di folla.
  *
- * `power` è la potenza di fuoco con cui il livello ha tarato il barile (quella
- * di inizio livello, la stessa che usa `Level.createBarrel`).
+ * `power` è la potenza di fuoco corrente della run all'apertura: la stessa
+ * regola del boss all'ingaggio (`bossEngagePower`), così anche le reliquie
+ * raccolte a metà livello contano qui e non solo sullo scontro finale. Al
+ * livello 1 resta la potenza di inizio livello, come per il boss.
  *
  * `level` serve solo a decidere se vale la riduzione dei corazzati
  * (`CONFIG.barrels.armorHpFactorFromLevel` e `armorHpFactor`): la corazza
