@@ -154,7 +154,8 @@ describe('barrelHpForCrowd (barili corazzati, HP all’apertura)', () => {
 });
 
 describe('barrelBonus (premio dei barili, corazzati compresi)', () => {
-  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul } = CONFIG.barrels;
+  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul, armorRelicChance } =
+    CONFIG.barrels;
 
   test('il corazzato paga di più: soldati e durata del fuoco rapido', () => {
     expect(armorRewardMul).toBeGreaterThan(1);
@@ -169,10 +170,7 @@ describe('barrelBonus (premio dei barili, corazzati compresi)', () => {
 
     // Roll dentro la finestra del fuoco rapido: il corazzato dura di più.
     const rfNormal = barrelBonus(relicChance + rapidFireChance / 2, false);
-    const rfArmored = barrelBonus(
-      Math.min(1, relicChance * armorRewardMul) + rapidFireChance / 2,
-      true
-    );
+    const rfArmored = barrelBonus(armorRelicChance + rapidFireChance / 2, true);
     expect(rfNormal).toEqual({
       kind: 'rapidFire',
       seconds: CONFIG.combat.rapidFireDuration,
@@ -180,12 +178,16 @@ describe('barrelBonus (premio dei barili, corazzati compresi)', () => {
     expect(rfArmored.seconds).toBe(CONFIG.combat.rapidFireDuration * armorRewardMul);
   });
 
-  test('la reliquia resta una sola: il corazzato ne ha solo più probabilità', () => {
-    // Appena sotto la soglia del corazzato: per lui è reliquia, per il normale
-    // è già fuoco rapido. Non esiste un premio "doppia reliquia".
-    const nearBoundary = relicChance * armorRewardMul - 1e-9;
-    expect(barrelBonus(nearBoundary, true)).toEqual({ kind: 'relic' });
-    expect(barrelBonus(nearBoundary, false).kind).toBe('rapidFire');
+  test('la reliquia resta una sola: vale il numero scritto nel config', () => {
+    // La probabilità del corazzato non è un multiplo calcolato a runtime: il
+    // numero in CONFIG.barrels è esattamente la soglia del sorteggio.
+    expect(barrelBonus(armorRelicChance - 1e-9, true)).toEqual({ kind: 'relic' });
+    expect(barrelBonus(armorRelicChance + 1e-9, true).kind).not.toBe('relic');
+
+    // Lo stesso vale per i barili normali, e il corazzato ne ha di più.
+    expect(barrelBonus(relicChance - 1e-9, false)).toEqual({ kind: 'relic' });
+    expect(barrelBonus(relicChance + 1e-9, false).kind).not.toBe('relic');
+    expect(armorRelicChance).toBeGreaterThan(relicChance);
   });
 });
 
