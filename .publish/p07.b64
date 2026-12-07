@@ -1,0 +1,12 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -74,6 +74,9 @@
+     this.lastRelicsKey = '';
+     this.lastPerfFps = null;
+     this.lastPerfBullets = null;
++    // Estremi della run: null = nessun campione ancora (minimo sconosciuto).
++    this.perfMinFps = null;
++    this.perfMaxBullets = 0;
+     this.hintTimer = null;
+   }
+ 
