@@ -122,18 +122,17 @@ export function applyOperation(operation, count, run = {}) {
 }
 
 /**
- * Esito di un pannello, tetto della folla compreso.
+ * Soldati effettivamente aggiunti, tetto della folla compreso.
  *
- * Finché la folla cresce è solo `applyOperation` più il taglio a
- * `crowd.maxCount`. Quando il tetto morde, i soldati che non entrano
- * (`overflow`) non si perdono: diventano secondi di fuoco rapido, 1 s ogni
+ * `wanted` è il conteggio che si vorrebbe raggiungere: oltre `crowd.maxCount`
+ * non si sale, e i soldati che non entrano (`overflow`) non si perdono:
+ * diventano secondi di fuoco rapido, 1 s ogni
  * `panels.overflowSecondsPerSoldiers`, mai meno di `overflowMinSeconds`.
- * Senza, vicino al tetto ogni pannello non dava più niente e la scelta
- * spariva proprio con la folla più forte.
+ * Vale per i pannelli e per ogni altro premio in soldati (barili, saccheggio):
+ * vicino al tetto un premio in soldati non si butta.
  */
-export function panelOutcome(operation, count, run = {}) {
+export function crowdOutcome(count, wanted) {
   const cap = CONFIG.crowd.maxCount;
-  const wanted = applyOperation(operation, count, run);
   const next = Math.max(0, Math.min(cap, wanted));
   // Solo i guadagni possono sbattere sul tetto: una perdita resta una perdita.
   const overflow = wanted > count ? Math.max(0, wanted - cap) : 0;
@@ -146,6 +145,19 @@ export function panelOutcome(operation, count, run = {}) {
       : 0;
 
   return { count: next, overflow, rapidFireSeconds };
+}
+
+/**
+ * Esito di un pannello, tetto della folla compreso (la matematica sta in
+ * `crowdOutcome`, la stessa dei premi di barili e saccheggio).
+ *
+ * Finché la folla cresce è solo `applyOperation` più il taglio a
+ * `crowd.maxCount`; quando il tetto morde i soldati in eccesso diventano
+ * fuoco rapido. Senza, vicino al tetto ogni pannello non dava più niente e la
+ * scelta spariva proprio con la folla più forte.
+ */
+export function panelOutcome(operation, count, run = {}) {
+  return crowdOutcome(count, applyOperation(operation, count, run));
 }
 
 export function formatOperation(op) {
