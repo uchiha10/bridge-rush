@@ -20,19 +20,35 @@ export function fireDamage(count) {
 }
 
 /**
+ * Cadenza davvero consegnabile, tetto del motore compreso.
+ *
+ * Ai livelli alti le reliquie di cadenza chiedono centinaia di salve al
+ * secondo, ma il gioco ne disegna al massimo `combat.maxVolleysPerSecond`:
+ * oltre quel tetto i colpi in più non esistono. Sta qui perché la usano sia
+ * `volleyInterval` (il gioco) sia `firePower` (gli HP di boss e barili): se gli
+ * HP crescessero su una cadenza che il motore non consegna, gli scontri si
+ * allungherebbero proprio dove la cadenza è più alta (era il caso dei livelli
+ * 39-50, da ~4,7 a ~9 s). Il fuoco rapido entra nel conto e non scavalca il
+ * tetto: due salve per frame non si possono sparare.
+ */
+export function effectiveFireRate(fireRateMul = 1, boost = 1) {
+  return Math.min(fireRateMul * boost, CONFIG.combat.maxVolleysPerSecond * CONFIG.combat.fireInterval);
+}
+
+/**
  * Salve al secondo: sparano solo i soldati visibili, una salva ogni
  * `fireInterval` diviso la cadenza delle reliquie (e il fuoco rapido, se
- * attivo). È la stessa formula di `Game.volley`, condivisa perché la
- * simulazione non ne abbia una propria.
+ * attivo), fino al tetto del motore (`effectiveFireRate`). È la stessa formula
+ * di `Game.volley`, condivisa perché la simulazione non ne abbia una propria.
  */
 export function shotsPerSecond(count, fireRateMul = 1) {
   const shooters = Math.min(count, CONFIG.crowd.maxVisibleSoldiers);
-  return (shooters / CONFIG.combat.fireInterval) * fireRateMul;
+  return (shooters / CONFIG.combat.fireInterval) * effectiveFireRate(fireRateMul);
 }
 
-/** Secondi tra una salva e la successiva (fuoco rapido compreso). */
+/** Secondi tra una salva e la successiva (fuoco rapido compreso, con tetto). */
 export function volleyInterval(fireRateMul = 1, boost = 1) {
-  return CONFIG.combat.fireInterval / (boost * fireRateMul);
+  return CONFIG.combat.fireInterval / effectiveFireRate(fireRateMul, boost);
 }
 
 /** DPS teorico della folla, senza il bonus fuoco rapido. */
@@ -49,7 +65,9 @@ export function crowdDps(count, damageMul = 1, fireRateMul = 1) {
  * dentro il livello).
  */
 export function firePower(stats) {
-  return stats.damageMul * stats.fireRateMul;
+  // Cadenza con tetto: quella che il gioco riesce a sparare davvero, non quella
+  // che le reliquie chiederebbero (vedi `effectiveFireRate`).
+  return stats.damageMul * effectiveFireRate(stats.fireRateMul);
 }
 
 /**
