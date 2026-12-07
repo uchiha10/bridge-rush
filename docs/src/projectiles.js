@@ -43,6 +43,18 @@ export class BulletPool {
   }
 
   /**
+   * Quanti proiettili sono in volo: lo legge il contatore dell'HUD, campionato
+   * due volte al secondo, quindi il costo (una scansione del pool) è trascurabile.
+   */
+  get activeCount() {
+    let active = 0;
+    for (const item of this.items) {
+      if (item.active) active += 1;
+    }
+    return active;
+  }
+
+  /**
    * Riattiva un proiettile dal pool.
    *
    * A cadenza piena (30 salve × 48 soldati) il pool gira in ~0,4 s, quindi il

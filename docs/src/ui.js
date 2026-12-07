@@ -4,6 +4,18 @@
  */
 import { formatCompact } from './utils.js';
 
+/*
+ * Soglie del contatore di fluidità. I numeri vengono dalle misure del pool
+ * (`tools/pool-bench.js`): 600 proiettili in volo è il punto in cui il disegno
+ * delle mesh comincia a farsi sentire, 900 la fascia in cui i telefoni recenti
+ * perdono i 60 fps. Un frame sopra i 55 fps è fluido, sotto i 40 si vede.
+ * Sono solo il colore del chip: non cambiano nulla nel gioco.
+ */
+const PERF_WARN_BULLETS = 600;
+const PERF_HOT_BULLETS = 900;
+const PERF_WARN_FPS = 55;
+const PERF_HOT_FPS = 40;
+
 export class UI {
   constructor({ onStart, onRetry, onNext, onToggleMute }) {
     this.overlay = document.getElementById('overlay');
@@ -25,6 +37,11 @@ export class UI {
 
     this.boostChip = document.getElementById('boost-chip');
     this.hint = document.getElementById('hint');
+
+    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf).
+    this.perfChip = document.getElementById('perf');
+    this.perfFps = document.getElementById('perf-fps');
+    this.perfBullets = document.getElementById('perf-bullets');
 
     // Record e audio: il record vive nel menu e nel game over, il mute è un
     // pulsante dell'HUD (preferenza salvata da audio.js).
@@ -51,6 +68,8 @@ export class UI {
     this.lastBossHp = null;
     this.lastBossMaxHp = null;
     this.lastRelicsKey = '';
+    this.lastPerfFps = null;
+    this.lastPerfBullets = null;
     this.hintTimer = null;
   }
 
@@ -129,6 +148,26 @@ export class UI {
 
   setBoost(active) {
     this.boostChip.classList.toggle('visible', active);
+  }
+
+  /**
+   * Contatore di fluidità: fps misurati e proiettili in volo, campionati ogni
+   * mezzo secondo dal Game. Il chip diventa ambra quando si superano le soglie
+   * comode e rosso quando il frame rate è davvero a rischio, così si capisce
+   * "sono oltre" anche senza leggere i numeri.
+   */
+  setPerf(fps, bullets) {
+    if (!this.perfChip) return;
+    if (fps === this.lastPerfFps && bullets === this.lastPerfBullets) return;
+    this.lastPerfFps = fps;
+    this.lastPerfBullets = bullets;
+
+    this.perfFps.textContent = String(fps);
+    this.perfBullets.textContent = String(bullets);
+    const warn = bullets >= PERF_WARN_BULLETS || fps < PERF_WARN_FPS;
+    const hot = bullets >= PERF_HOT_BULLETS || fps < PERF_HOT_FPS;
+    this.perfChip.classList.toggle('warn', warn);
+    this.perfChip.classList.toggle('hot', hot);
   }
 
   /** Mute: icona del pulsante e stato accessibile. */

@@ -80,6 +80,9 @@ export class Game {
     this._shotPoint = new THREE.Vector3();
     this._lookTarget = new THREE.Vector3();
     this._lastTime = performance.now();
+    // Campionamento del contatore di fluidità (fps e proiettili in volo).
+    this._perfSeconds = 0;
+    this._perfFrames = 0;
 
     /* ------------------------------ input ----------------------------- */
     new DragInput(canvas, {
@@ -121,12 +124,40 @@ export class Game {
   tick(now) {
     requestAnimationFrame(this.tick);
 
-    const dt = Math.min(0.05, (now - this._lastTime) / 1000);
+    // `raw` è il tempo vero fra due frame, `dt` quello limitato a 50 ms che
+    // muove il gioco: il contatore di fps vuole il primo.
+    const raw = (now - this._lastTime) / 1000;
+    const dt = Math.min(0.05, raw);
     this._lastTime = now;
 
+    this.samplePerf(raw);
     this.elapsed += dt;
     this.update(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Contatore di fluidità per l'HUD: fps medi e proiettili in volo, aggiornati
+   * ogni mezzo secondo invece che a ogni frame. La media su mezzo secondo è più
+   * leggibile dell'ultimo frame (che oscilla di decine di fps) e scrive nel DOM
+   * una volta ogni ~30 frame. I frame lunghi oltre mezzo secondo (cambio scheda,
+   * blocco del telefono) azzerano il campione invece di falsarlo.
+   */
+  samplePerf(raw) {
+    if (raw > 0.5) {
+      this._perfSeconds = 0;
+      this._perfFrames = 0;
+      return;
+    }
+
+    this._perfSeconds += raw;
+    this._perfFrames += 1;
+    if (this._perfSeconds < 0.5) return;
+
+    const fps = Math.round(this._perfFrames / this._perfSeconds);
+    this._perfSeconds = 0;
+    this._perfFrames = 0;
+    this.ui.setPerf(fps, this.bullets.activeCount);
   }
 
   update(dt) {
