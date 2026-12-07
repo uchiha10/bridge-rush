@@ -1,0 +1,20 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -165,6 +165,17 @@
+    */
+   setPerf(fps, bullets) {
+     if (!this.perfChip) return;
++
++    // Caso peggiore della run: si aggiorna qui, dove arriva ogni campione, e
++    // resta anche quando i campioni successivi tornano buoni. Minimo e massimo
++    // possono venire da due momenti diversi: sono i due picchi estremi, non la
++    // stessa istantanea.
++    const lower = this.perfMinFps === null || fps < this.perfMinFps;
++    const higher = bullets > this.perfMaxBullets;
++    if (lower) this.perfMinFps = fps;
++    if (higher) this.perfMaxBullets = bullets;
++    if (lower || higher) this.renderPerfExtremes();
++
+     if (fps === this.lastPerfFps && bullets === this.lastPerfBullets) return;
+     this.lastPerfFps = fps;
+     this.lastPerfBullets = bullets;
