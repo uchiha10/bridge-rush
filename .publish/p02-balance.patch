@@ -1,0 +1,42 @@
+--- a/docs/src/balance.js
++++ b/docs/src/balance.js
+@@ -38,2 +38,24 @@
+ /**
++ * Danno di riporto: la parte di cadenza che il motore non riesce a sparare.
++ *
++ * Oltre `effectiveFireRate` le salve in più semplicemente non esistono, quindi
++ * senza una conversione le reliquie di cadenza smettevano di contare appena la
++ * run arrivava al tetto (build ottimizzata: livello 13, e al 50 restava fuori
++ * il 70% del rateo). Il rateo richiesto R volte il tetto diventa danno per
++ * colpo: R^`combat.overflowDamageExponent` (0,5 = radice quadrata, quindi ×4
++ * il tetto è +100% danno). Gli HP di boss e barili ricevono lo stesso fattore
++ * (`barrelHp`, `bossHp`), così le durate degli scontri restano identiche -
++ * verificato livello per livello con `tools/balance-sim.js --levels=50`.
++ *
++ * Il fuoco rapido resta fuori dal conto: è un'accelerazione temporanea, e gli
++ * HP si tarano all'ingaggio, quando il bonus può essere attivo oppure no.
++ */
++export function overflowDamage(fireRateMul = 1) {
++  const cap = CONFIG.combat.maxVolleysPerSecond * CONFIG.combat.fireInterval;
++  const requested = Math.max(1, fireRateMul);
++  if (requested <= cap) return 1;
++  return Math.pow(requested / cap, CONFIG.combat.overflowDamageExponent);
++}
++
++/**
+  * Salve al secondo: sparano solo i soldati visibili, una salva ogni
+@@ -83,2 +105,14 @@
+   return level > 1 && run ? firePower(run) : startPower;
++}
++
++/**
++ * Danno di riporto con cui si tarano gli HP all'ingaggio.
++ *
++ * Stessa regola di `bossEngagePower` (potenza corrente della run, livello 1
++ * escluso): boss e barili corazzati non possono tararsi su una cadenza e su un
++ * danno che il motore consegna in misura diversa. `fallback` è il valore di
++ * inizio livello, usato al livello 1 e dagli strumenti che non hanno una run.
++ */
++export function bossEngageOverflow(level, run, fallback = 1) {
++  return level > 1 && run ? overflowDamage(run.fireRateMul) : fallback;
+ }
