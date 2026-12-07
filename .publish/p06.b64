@@ -1,0 +1,18 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -38,10 +38,14 @@
+     this.boostChip = document.getElementById('boost-chip');
+     this.hint = document.getElementById('hint');
+ 
+-    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf).
++    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf), più il
++    // caso peggiore della run (minimo di fps, massimo di proiettili).
+     this.perfChip = document.getElementById('perf');
+     this.perfFps = document.getElementById('perf-fps');
+     this.perfBullets = document.getElementById('perf-bullets');
++    this.perfExtremes = document.getElementById('perf-extremes');
++    this.perfMinFpsElement = document.getElementById('perf-min-fps');
++    this.perfMaxBulletsElement = document.getElementById('perf-max-bullets');
+ 
+     // Record e audio: il record vive nel menu e nel game over, il mute è un
+     // pulsante dell'HUD (preferenza salvata da audio.js).
