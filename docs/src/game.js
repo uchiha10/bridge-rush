@@ -15,7 +15,7 @@ import { createWorld } from './world.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
 import { readBest, writeBest } from './storage.js';
-import { formatOperation, panelOutcome } from './panels.js';
+import { crowdOutcome, formatOperation, panelOutcome } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
 import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
@@ -283,6 +283,34 @@ export class Game {
     if (this.crowd.count <= 0) this.handleGameOver('pannello');
   }
 
+  /**
+   * Concede soldati rispettando il tetto della folla.
+   *
+   * Quello che non entra diventa fuoco rapido (`crowdOutcome`, la stessa
+   * regola dei pannelli): con la folla al massimo un premio in soldati non si
+   * butta.
+   */
+  addSoldiers(gain, x, y, z) {
+    const { count, rapidFireSeconds } = crowdOutcome(this.crowd.count, this.crowd.count + gain);
+    this.crowd.setCount(count);
+    this.ui.setCount(this.crowd.count);
+
+    if (rapidFireSeconds > 0) {
+      this.boostTimer += rapidFireSeconds;
+      this.ui.setBoost(true);
+      this.audio.play('boost');
+      this.effects.popup(`+${formatSeconds(rapidFireSeconds)} FUOCO ×2`, x, y, z, {
+        background: 'rgba(217, 119, 6, 0.95)',
+      });
+      return;
+    }
+
+    this.audio.play('loot');
+    this.effects.popup(`+${gain}`, x, y, z, {
+      background: 'rgba(22, 163, 74, 0.94)',
+    });
+  }
+
   /** Ricompensa di un barile distrutto. */
   grantBonus(bonus, position) {
     if (this.state !== 'playing') return;
@@ -291,14 +319,10 @@ export class Game {
     const z = position?.z ?? this.crowd.position.z;
     const y = 3.3; // sopra l'etichetta HP del barile
 
-    // Saccheggio: ogni barile distrutto frutta soldati extra.
+    // Saccheggio: ogni barile distrutto frutta soldati extra (o fuoco rapido,
+    // se la folla è al tetto).
     if (this.run.lootBonus > 0) {
-      this.crowd.setCount(this.crowd.count + this.run.lootBonus);
-      this.ui.setCount(this.crowd.count);
-      this.audio.play('loot');
-      this.effects.popup(`+${this.run.lootBonus}`, x, y + 1.0, z, {
-        background: 'rgba(22, 163, 74, 0.94)',
-      });
+      this.addSoldiers(this.run.lootBonus, x, y + 1.0, z);
     }
 
     // Barile tesoro: rilascia una reliquia casuale invece del solito bonus.
@@ -312,7 +336,9 @@ export class Game {
       // La durata arriva già dentro il bonus (`balance.barrelBonus`): i
       // corazzati danno il fuoco rapido più a lungo, vedi
       // CONFIG.barrels.armorRewardMul.
-      this.boostTimer = bonus.seconds;
+      // Somma invece di sovrascrivere: un fuoco rapido già attivo (o regalato
+      // dal tetto della folla) non si perde.
+      this.boostTimer += bonus.seconds;
       this.ui.setBoost(true);
       this.audio.play('boost');
       this.effects.popup('FUOCO ×2', x, y, z, {
@@ -321,12 +347,7 @@ export class Game {
       return;
     }
 
-    this.crowd.setCount(this.crowd.count + bonus.value);
-    this.ui.setCount(this.crowd.count);
-    this.audio.play('loot');
-    this.effects.popup(`+${bonus.value}`, x, y, z, {
-      background: 'rgba(22, 163, 74, 0.94)',
-    });
+    this.addSoldiers(bonus.value, x, y, z);
   }
 
   /**
