@@ -1,0 +1,11 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -51,6 +68,8 @@
+     this.lastBossHp = null;
+     this.lastBossMaxHp = null;
+     this.lastRelicsKey = '';
++    this.lastPerfFps = null;
++    this.lastPerfBullets = null;
+     this.hintTimer = null;
+   }
+ 
