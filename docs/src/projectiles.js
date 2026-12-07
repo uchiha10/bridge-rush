@@ -37,17 +37,69 @@ export class BulletPool {
     }
 
     this.cursor = 0;
+    // Ultima lista di bersagli vista da `update`: serve al momento dello sparo
+    // per sapere se un proiettile è diretto a qualcosa (vedi `pickSlot`).
+    this.targets = [];
   }
 
-  /** Riattiva un proiettile dal pool (il più vecchio viene riciclato). */
+  /**
+   * Riattiva un proiettile dal pool.
+   *
+   * A cadenza piena (30 salve × 48 soldati) il pool gira in ~0,4 s, quindi il
+   * proiettile più vecchio viene riusato mentre è ancora in volo: senza
+   * accorgimenti si butta via proprio quello che sta per arrivare a un
+   * bersaglio lontano, accorciando la gittata utile da 54 a ~25 unità. Qui si
+   * ricicla prima un proiettile che non ha niente davanti (`aimsAtTarget`), e
+   * solo se sono tutti diretti a un bersaglio si torna al più vecchio.
+   */
   spawn(x, y, z) {
-    const item = this.items[this.cursor];
+    const item = this.items[this.pickSlot()];
     this.cursor = (this.cursor + 1) % this.items.length;
 
     item.active = true;
+    item.aimed = this.aimsAtTarget(x, z);
     item.life = this.config.bulletLife;
     item.mesh.position.set(x, y, z);
     item.mesh.visible = true;
+  }
+
+  /**
+   * Slot da riusare: il cursore se è spento o non punta a niente, altrimenti il
+   * primo proiettile che non punta a un bersaglio. Riciclare quelli "a vuoto"
+   * non toglie danno, perché avrebbero mancato comunque.
+   */
+  pickSlot() {
+    const start = this.cursor;
+    const oldest = this.items[start];
+    if (!oldest.active || !oldest.aimed) return start;
+
+    for (let k = 1; k < this.items.length; k += 1) {
+      const index = (start + k) % this.items.length;
+      const item = this.items[index];
+      if (!item.active || !item.aimed) return index;
+    }
+
+    // Tutti diretti a un bersaglio: si perde il più vecchio, come prima.
+    return start;
+  }
+
+  /**
+   * Vero se un bersaglio attivo è davanti al proiettile, nella sua corsia e
+   * dentro la gittata (`bulletLife` × `bulletSpeed`), con la stessa tolleranza
+   * della collisione: quel colpo non va buttato via.
+   */
+  aimsAtTarget(x, z) {
+    const reach = this.config.bulletLife * this.config.bulletSpeed;
+
+    for (const target of this.targets) {
+      if (!target.active) continue;
+      if (target.z + target.radius < z - 0.2) continue;
+      if (target.z - target.radius > z + reach + 0.2) continue;
+      if (Math.abs(target.x - x) > target.radius + 0.18) continue;
+      return true;
+    }
+
+    return false;
   }
 
   /**
@@ -57,6 +109,9 @@ export class BulletPool {
    */
   update(dt, targets) {
     const { bulletSpeed } = this.config;
+    // Riusata dagli spari di questo frame: `Level.getTargets` ricicla lo stesso
+    // array, quindi basta tenerne il riferimento (niente copie per frame).
+    this.targets = targets;
 
     for (const item of this.items) {
       if (!item.active) continue;
