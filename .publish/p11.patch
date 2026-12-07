@@ -1,0 +1,33 @@
+--- a/docs/src/game.js
++++ b/docs/src/game.js
+@@ -131,6 +134,30 @@
+     this.elapsed += dt;
+     this.update(dt);
+     this.renderer.render(this.scene, this.camera);
++  }
++
++  /**
++   * Contatore di fluidità per l'HUD: fps medi e proiettili in volo, aggiornati
++   * ogni mezzo secondo invece che a ogni frame. La media su mezzo secondo è più
++   * leggibile dell'ultimo frame (che oscilla di decine di fps) e scrive nel DOM
++   * una volta ogni ~30 frame. I frame lunghi oltre mezzo secondo (cambio scheda,
++   * blocco del telefono) azzerano il campione invece di falsarlo.
++   */
++  samplePerf(raw) {
++    if (raw > 0.5) {
++      this._perfSeconds = 0;
++      this._perfFrames = 0;
++      return;
++    }
++
++    this._perfSeconds += raw;
++    this._perfFrames += 1;
++    if (this._perfSeconds < 0.5) return;
++
++    const fps = Math.round(this._perfFrames / this._perfSeconds);
++    this._perfSeconds = 0;
++    this._perfFrames = 0;
++    this.ui.setPerf(fps, this.bullets.activeCount);
+   }
+ 
+   update(dt) {
