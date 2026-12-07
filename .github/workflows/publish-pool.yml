@@ -1,0 +1,31 @@
+name: publish-pool
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Applica le patch e verifica
+        run: |
+          set -euo pipefail
+          for p in .publish/p0*.patch; do
+            echo "applico $p"
+            git apply "$p"
+          done
+          sha256sum -c .publish/checksums.txt
+      - name: Commit e push
+        run: |
+          set -euo pipefail
+          git config user.name "bridge-rush publish"
+          git config user.email "actions@users.noreply.github.com"
+          rm -rf .publish
+          rm -f .github/workflows/publish-pool.yml
+          git add -A
+          git commit -m "Proiettili: il pool ricicla prima i colpi che non vanno a bersaglio"
+          git push origin HEAD:main
