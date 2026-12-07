@@ -36,6 +36,28 @@ export function effectiveFireRate(fireRateMul = 1, boost = 1) {
 }
 
 /**
+ * Danno di riporto: la parte di cadenza che il motore non riesce a sparare.
+ *
+ * Oltre `effectiveFireRate` le salve in più semplicemente non esistono, quindi
+ * senza una conversione le reliquie di cadenza smettevano di contare appena la
+ * run arrivava al tetto (build ottimizzata: livello 13, e al 50 restava fuori
+ * il 70% del rateo). Il rateo richiesto R volte il tetto diventa danno per
+ * colpo: R^`combat.overflowDamageExponent` (0,5 = radice quadrata, quindi ×4
+ * il tetto è +100% danno). Gli HP di boss e barili ricevono lo stesso fattore
+ * (`barrelHp`, `bossHp`), così le durate degli scontri restano identiche -
+ * verificato livello per livello con `tools/balance-sim.js --levels=50`.
+ *
+ * Il fuoco rapido resta fuori dal conto: è un'accelerazione temporanea, e gli
+ * HP si tarano all'ingaggio, quando il bonus può essere attivo oppure no.
+ */
+export function overflowDamage(fireRateMul = 1) {
+  const cap = CONFIG.combat.maxVolleysPerSecond * CONFIG.combat.fireInterval;
+  const requested = Math.max(1, fireRateMul);
+  if (requested <= cap) return 1;
+  return Math.pow(requested / cap, CONFIG.combat.overflowDamageExponent);
+}
+
+/**
  * Salve al secondo: sparano solo i soldati visibili, una salva ogni
  * `fireInterval` diviso la cadenza delle reliquie (e il fuoco rapido, se
  * attivo), fino al tetto del motore (`effectiveFireRate`). È la stessa formula
@@ -81,6 +103,18 @@ export function firePower(stats) {
  */
 export function bossEngagePower(level, startPower, run) {
   return level > 1 && run ? firePower(run) : startPower;
+}
+
+/**
+ * Danno di riporto con cui si tarano gli HP all'ingaggio.
+ *
+ * Stessa regola di `bossEngagePower` (potenza corrente della run, livello 1
+ * escluso): boss e barili corazzati non possono tararsi su una cadenza e su un
+ * danno che il motore consegna in misura diversa. `fallback` è il valore di
+ * inizio livello, usato al livello 1 e dagli strumenti che non hanno una run.
+ */
+export function bossEngageOverflow(level, run, fallback = 1) {
+  return level > 1 && run ? overflowDamage(run.fireRateMul) : fallback;
 }
 
 /**
@@ -135,7 +169,7 @@ export function carriedCrowd(count, relics = 0) {
  * vantaggio delle reliquie. Con `power` 1 (livello 1) i valori sono quelli
  * di sempre.
  */
-export function barrelHp(progress, power = 1) {
+export function barrelHp(progress, power = 1, overflow = 1) {
   const {
     barrelSeconds,
     barrelHitEfficiency,
@@ -149,7 +183,10 @@ export function barrelHp(progress, power = 1) {
     barrelHitEfficiency *
     Math.pow(Math.max(0.001, power), hpPowerExponent);
 
-  return Math.round(clamp(hp, barrelHpMin, barrelHpMax));
+  // `overflow` è il danno di riporto della run (`overflowDamage`): moltiplica
+  // sia gli HP sia il danno dei proiettili, quindi la durata di fuoco resta
+  // quella di progetto (~2,5 s) anche quando il rateo è oltre il tetto.
+  return Math.round(clamp(hp, barrelHpMin, barrelHpMax) * overflow);
 }
 
 /**
@@ -179,8 +216,8 @@ export function barrelHp(progress, power = 1) {
  * di un normale (ed è per questo che paga il premio doppio). Senza `level`
  * (strumenti, test) vale il barile intero.
  */
-export function barrelHpForCrowd(progress, power, crowd, level = 0) {
-  const base = barrelHp(progress, power);
+export function barrelHpForCrowd(progress, power, crowd, level = 0, overflow = 1) {
+  const base = barrelHp(progress, power, overflow);
   const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
   const { armorHpFactorFromLevel, armorHpFactor } = CONFIG.barrels;
   const armorFactor = level >= armorHpFactorFromLevel ? armorHpFactor : 1;
@@ -192,7 +229,7 @@ export function barrelHpForCrowd(progress, power, crowd, level = 0) {
   // attimo). Come per il boss il tetto è un paracadute per build assurde, non
   // un limite alla durata di fuoco: il ricalcolo serve proprio a tenerla.
   const hp = base * ratio * armorFactor;
-  return Math.round(Math.max(hp, CONFIG.balance.barrelHpMin));
+  return Math.round(Math.max(hp, CONFIG.balance.barrelHpMin * overflow));
 }
 
 /**
@@ -232,7 +269,7 @@ export function barrelBonus(roll, armored = false) {
  * con 1 gli HP crescevano quanto il danno e lo scontro durava uguale per
  * tutte le build; con 0,85 una build da potenza 1000 lo accorcia di ~2,8 volte.
  */
-export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
+export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd, overflow = 1) {
   const {
     bossSeconds,
     bossMinSeconds,
@@ -273,7 +310,10 @@ export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
   // in su (5 M fissi con la potenza che cresceva ancora), riportando lo scontro
   // a 2,2 s e poi a 1,2 s con zero salve sul core.
   const tuned = clamp(hp, bossHpMin, bossHpMax);
-  return Math.round(Math.max(tuned, floor));
+  // `overflow` è il danno di riporto (vedi `overflowDamage`): moltiplica HP e
+  // danno dei proiettili dello stesso fattore, quindi lo scontro dura gli
+  // stessi secondi e la cadenza oltre il tetto non si perde.
+  return Math.round(Math.max(tuned, floor) * overflow);
 }
 
 /**
@@ -285,8 +325,8 @@ export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
  * accorcia solo quel boss; dagli altri livelli gli HP sono quelli tarati sulla
  * folla che si ha davvero addosso (`bossHp`).
  */
-export function bossHpForLevel(level, power, crowd) {
-  const hp = bossHp(power, crowd);
+export function bossHpForLevel(level, power, crowd, overflow = 1) {
+  const hp = bossHp(power, crowd, overflow);
   if (level !== 1) return hp;
   return Math.round(hp * CONFIG.balance.bossFirstLevelScale);
 }

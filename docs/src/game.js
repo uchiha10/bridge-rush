@@ -17,7 +17,13 @@ import { GameAudio } from './audio.js';
 import { readBest, writeBest } from './storage.js';
 import { crowdOutcome, formatOperation, panelOutcome } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
-import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
+import {
+  carriedCrowd,
+  fireDamage,
+  firePower,
+  overflowDamage,
+  volleyInterval,
+} from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
 
 /** Secondi con la virgola e un decimale, per i popup dei bonus. */
@@ -189,7 +195,14 @@ export class Game {
     // potenza continua a crescere anche oltre i soldati visibili.
     this.level.update(dt, this.elapsed, crowd, this);
     crowd.update(dt, this.elapsed);
-    this.bullets.damage = fireDamage(crowd.count) * this.run.damageMul;
+    // Danno per colpo: la cadenza delle reliquie oltre il tetto del motore
+    // diventa danno di riporto (vedi overflowDamage), così continua a contare.
+    // Gli HP di boss e barili ricevono lo stesso fattore (Level.overflow), e le
+    // durate degli scontri restano quelle di progetto.
+    this.bullets.damage =
+      fireDamage(crowd.count) *
+      this.run.damageMul *
+      overflowDamage(this.run.fireRateMul);
     this.bullets.update(dt, this.level.getTargets());
     // Un solo aggiornamento di etichette e barra HP per frame, con il danno
     // di tutti i proiettili già applicato.
@@ -467,6 +480,9 @@ export class Game {
       // Gli HP dei barili seguono il danno reale della run (reliquie comprese),
       // così durano gli stessi secondi a ogni livello: vedi barrelHp.
       power: firePower(this.run),
+      // Danno di riporto della run: barili e boss lo usano per tenere le
+      // durate ferme mentre il rateo oltre il tetto diventa danno.
+      overflow: overflowDamage(this.run.fireRateMul),
       onPanel: (operation) => this.applyOperation(operation),
       onBarrelDestroyed: (bonus, position) => this.grantBonus(bonus, position),
       // Il santuario passa anche il prezzo del patto (0 per le altre reliquie).

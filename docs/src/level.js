@@ -17,6 +17,7 @@ import {
   barrelBonus,
   barrelHp,
   barrelHpForCrowd,
+  bossEngageOverflow,
   bossEngagePower,
   bossHpForLevel,
 } from './balance.js';
@@ -28,6 +29,7 @@ export class Level {
     effects,
     number,
     power = 1,
+    overflow = 1,
     onPanel,
     onBarrelDestroyed,
     onShrinePick,
@@ -46,10 +48,16 @@ export class Level {
     // Potenza di fuoco della run all'inizio del livello (danno × cadenza
     // delle reliquie): è la base degli HP dei barili, vedi balance.js.
     this.power = power;
-    // Potenza corrente, aggiornata a ogni frame: è il riferimento con cui si
-    // ritarano gli HP dei corazzati all'apertura e del boss all'ingaggio
-    // (bossEngagePower), così una regola sola per entrambi.
+    // Danno di riporto all'inizio del livello (vedi overflowDamage): insieme a
+    // `power` tara gli HP dei barili, così durano gli stessi secondi anche
+    // quando il rateo delle reliquie è oltre il tetto del motore.
+    this.overflow = overflow;
+    // Potenza e danno di riporto correnti, aggiornati a ogni frame: sono il
+    // riferimento con cui si ritarano gli HP dei corazzati all'apertura e del
+    // boss all'ingaggio (bossEngagePower, bossEngageOverflow), così una regola
+    // sola per entrambi.
     this.engagePower = power;
+    this.engageOverflow = overflow;
     this.onPanel = onPanel;
     this.onBarrelDestroyed = onBarrelDestroyed;
     this.onShrinePick = onShrinePick;
@@ -135,7 +143,12 @@ export class Level {
     this.boss = new Boss(this.root, {
       z: bossZ,
       // Valore base (folla di riferimento): viene riscritto all'ingaggio.
-      hp: bossHpForLevel(this.number, this.power, CONFIG.balance.referenceCrowdEnd),
+      hp: bossHpForLevel(
+        this.number,
+        this.power,
+        CONFIG.balance.referenceCrowdEnd,
+        this.overflow
+      ),
       effects: this.effects,
       onDamage: this.onBossDamaged,
       onDefeated: this.onBossDefeated,
@@ -218,7 +231,7 @@ export class Level {
     const cfg = CONFIG.barrels;
     // HP dalla durata obiettivo, con una piccola variazione per non avere
     // barili tutti identici.
-    const targetHp = barrelHp(z / CONFIG.bridge.length, this.power);
+    const targetHp = barrelHp(z / CONFIG.bridge.length, this.power, this.overflow);
     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
     // Barili corazzati: non colpibili da lontano, la corazza si apre solo
     // quando la folla è dentro `armorDistance`. Da `armorFromLevel` in poi: ai
@@ -255,7 +268,8 @@ export class Level {
                   z / CONFIG.bridge.length,
                   this.engagePower,
                   crowdCount,
-                  this.number
+                  this.number,
+                  this.engageOverflow
                 )
             : null,
         effects: this.effects,
@@ -307,6 +321,7 @@ export class Level {
     // stessa regola (bossEngagePower), così le reliquie raccolte a metà livello
     // contano per entrambi. Al livello 1 resta quella di inizio livello.
     this.engagePower = bossEngagePower(this.number, this.power, game?.run);
+    this.engageOverflow = bossEngageOverflow(this.number, game?.run, this.overflow);
 
     // --- Barili: schiacciati se la folla li tocca.
     for (const barrel of this.barrels) {
@@ -373,7 +388,9 @@ export class Level {
         // balance.js perché la usa anche la simulazione, e lo stesso valore
         // (`engagePower`) è quello con cui si ritarano i corazzati.
         const power = this.engagePower;
-        this.boss.setMaxHp(bossHpForLevel(this.number, power, bossCrowd));
+        this.boss.setMaxHp(
+          bossHpForLevel(this.number, power, bossCrowd, this.engageOverflow)
+        );
         this.onBossEngaged?.();
         this.onBossDamaged?.(this.boss.hp, this.boss.maxHp);
       }

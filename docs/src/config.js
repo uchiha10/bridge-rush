@@ -91,6 +91,16 @@ export const CONFIG = {
     // cadenza che il motore non poteva consegnare e gli scontri si allungavano
     // dal livello 39 in poi (fino a ~9 s invece di ~4,7-5,1).
     maxVolleysPerSecond: 30,
+    // Danno di riporto: la parte di rateo che il motore non riesce a sparare
+    // diventa danno per colpo (vedi `overflowDamage` in balance.js). Un rateo
+    // richiesto R volte il tetto moltiplica il danno dei proiettili per
+    // R^questo esponente, e gli HP di boss e barili per lo stesso fattore: le
+    // durate degli scontri restano identiche, ma le reliquie di cadenza
+    // continuano a contare invece di fermarsi al tetto (build ottimizzata al
+    // tetto già al livello 13, 70% del rateo sprecato al 50). Con 0,5 servono
+    // 4 volte il tetto per raddoppiare il danno; con 1 il rateo oltre il tetto
+    // vale quanto il danno e le build di sola cadenza diventano troppo forti.
+    overflowDamageExponent: 0.5,
   },
 
   /* ------------------------------------------------------------------ */
