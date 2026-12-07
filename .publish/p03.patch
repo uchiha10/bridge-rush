@@ -1,0 +1,14 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -25,6 +37,11 @@
+ 
+     this.boostChip = document.getElementById('boost-chip');
+     this.hint = document.getElementById('hint');
++
++    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf).
++    this.perfChip = document.getElementById('perf');
++    this.perfFps = document.getElementById('perf-fps');
++    this.perfBullets = document.getElementById('perf-bullets');
+ 
+     // Record e audio: il record vive nel menu e nel game over, il mute è un
+     // pulsante dell'HUD (preferenza salvata da audio.js).
