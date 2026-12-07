@@ -324,6 +324,9 @@ body {
   position: absolute;
   left: 16px;
   bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -331,11 +334,25 @@ body {
   color: rgba(226, 232, 240, 0.72);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transition: color 0.3s ease, background 0.3s ease;
 }
+
+/* Caso peggiore della run: seconda riga, più piccola e spenta. Prende il colore
+   delle soglie quando il minimo o il massimo le superano, così si legge a colpo
+   d'occhio senza fissare i numeri. */
+.perf-extremes {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+.perf-extremes.warn { color: #fcd34d; opacity: 1; }
+.perf-extremes.hot { color: #fca5a5; opacity: 1; }
 
 /* Ambra: proiettili oltre la soglia comoda o fps sotto i 55.
    Rosso: zona in cui il frame rate è già a rischio. */
@@ -348,6 +365,9 @@ body {
   color: #fca5a5;
   background: rgba(59, 9, 9, 0.52);
 }
+
+.perf.warn .perf-extremes { color: #fcd34d; }
+.perf.hot .perf-extremes { color: #fca5a5; }
 
 /* ----------------------------- Schermate ----------------------------- */
 

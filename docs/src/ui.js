@@ -38,10 +38,14 @@ export class UI {
     this.boostChip = document.getElementById('boost-chip');
     this.hint = document.getElementById('hint');
 
-    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf).
+    // Contatore di fluidità: fps e proiettili in volo (vedi setPerf), più il
+    // caso peggiore della run (minimo di fps, massimo di proiettili).
     this.perfChip = document.getElementById('perf');
     this.perfFps = document.getElementById('perf-fps');
     this.perfBullets = document.getElementById('perf-bullets');
+    this.perfExtremes = document.getElementById('perf-extremes');
+    this.perfMinFpsElement = document.getElementById('perf-min-fps');
+    this.perfMaxBulletsElement = document.getElementById('perf-max-bullets');
 
     // Record e audio: il record vive nel menu e nel game over, il mute è un
     // pulsante dell'HUD (preferenza salvata da audio.js).
@@ -70,6 +74,9 @@ export class UI {
     this.lastRelicsKey = '';
     this.lastPerfFps = null;
     this.lastPerfBullets = null;
+    // Estremi della run: null = nessun campione ancora (minimo sconosciuto).
+    this.perfMinFps = null;
+    this.perfMaxBullets = 0;
     this.hintTimer = null;
   }
 
@@ -158,6 +165,17 @@ export class UI {
    */
   setPerf(fps, bullets) {
     if (!this.perfChip) return;
+
+    // Caso peggiore della run: si aggiorna qui, dove arriva ogni campione, e
+    // resta anche quando i campioni successivi tornano buoni. Minimo e massimo
+    // possono venire da due momenti diversi: sono i due picchi estremi, non la
+    // stessa istantanea.
+    const lower = this.perfMinFps === null || fps < this.perfMinFps;
+    const higher = bullets > this.perfMaxBullets;
+    if (lower) this.perfMinFps = fps;
+    if (higher) this.perfMaxBullets = bullets;
+    if (lower || higher) this.renderPerfExtremes();
+
     if (fps === this.lastPerfFps && bullets === this.lastPerfBullets) return;
     this.lastPerfFps = fps;
     this.lastPerfBullets = bullets;
@@ -168,6 +186,44 @@ export class UI {
     const hot = bullets >= PERF_HOT_BULLETS || fps < PERF_HOT_FPS;
     this.perfChip.classList.toggle('warn', warn);
     this.perfChip.classList.toggle('hot', hot);
+  }
+
+  /** Riga del caso peggiore: minimo di fps e massimo di proiettili della run. */
+  renderPerfExtremes() {
+    if (!this.perfExtremes) return;
+
+    if (this.perfMinFpsElement) {
+      this.perfMinFpsElement.textContent =
+        this.perfMinFps === null ? '–' : String(this.perfMinFps);
+    }
+    if (this.perfMaxBulletsElement) {
+      this.perfMaxBulletsElement.textContent = String(this.perfMaxBullets);
+    }
+
+    const warn =
+      this.perfMaxBullets >= PERF_WARN_BULLETS ||
+      (this.perfMinFps !== null && this.perfMinFps < PERF_WARN_FPS);
+    const hot =
+      this.perfMaxBullets >= PERF_HOT_BULLETS ||
+      (this.perfMinFps !== null && this.perfMinFps < PERF_HOT_FPS);
+    this.perfExtremes.classList.toggle('warn', warn);
+    this.perfExtremes.classList.toggle('hot', hot);
+  }
+
+  /**
+   * Azzera il contatore e i suoi estremi: lo chiama il Game a inizio run, così
+   * il caso peggiore è quello della partita appena cominciata e non quella
+   * prima.
+   */
+  resetPerf() {
+    this.perfMinFps = null;
+    this.perfMaxBullets = 0;
+    this.lastPerfFps = null;
+    this.lastPerfBullets = null;
+    if (!this.perfChip) return;
+    this.perfChip.classList.remove('warn');
+    this.perfChip.classList.remove('hot');
+    this.renderPerfExtremes();
   }
 
   /** Mute: icona del pulsante e stato accessibile. */

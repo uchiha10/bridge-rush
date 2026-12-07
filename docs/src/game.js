@@ -141,7 +141,9 @@ export class Game {
    * ogni mezzo secondo invece che a ogni frame. La media su mezzo secondo è più
    * leggibile dell'ultimo frame (che oscilla di decine di fps) e scrive nel DOM
    * una volta ogni ~30 frame. I frame lunghi oltre mezzo secondo (cambio scheda,
-   * blocco del telefono) azzerano il campione invece di falsarlo.
+   * blocco del telefono) azzerano il campione invece di falsarlo. La UI riceve
+   * ogni campione e ne tiene anche il minimo di fps e il massimo di proiettili
+   * (vedi UI.setPerf), così il caso peggiore resta scritto nello chip.
    */
   samplePerf(raw) {
     if (raw > 0.5) {
@@ -585,10 +587,15 @@ export class Game {
     return muted;
   }
 
-  /** Azzera la run: statistiche e reliquie tornano ai valori di partenza. */
+  /**
+   * Azzera la run: statistiche e reliquie tornano ai valori di partenza, e con
+   * loro il caso peggiore del contatore (minimo di fps, massimo di proiettili),
+   * che altrimenti resterebbe quello della partita precedente.
+   */
   resetRun() {
     this.run = createRunStats();
     this.relics = [];
+    this.ui.resetPerf();
   }
 
   start() {
