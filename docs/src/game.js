@@ -196,13 +196,17 @@ export class Game {
     this.level.update(dt, this.elapsed, crowd, this);
     crowd.update(dt, this.elapsed);
     // Danno per colpo: la cadenza delle reliquie oltre il tetto del motore
-    // diventa danno di riporto (vedi overflowDamage), così continua a contare.
+    // diventa danno di riporto (vedi overflowDamage), fuoco rapido compreso:
+    // con le salve già al massimo il bonus conta come danno invece di sparire.
     // Gli HP di boss e barili ricevono lo stesso fattore (Level.overflow), e le
     // durate degli scontri restano quelle di progetto.
     this.bullets.damage =
       fireDamage(crowd.count) *
       this.run.damageMul *
-      overflowDamage(this.run.fireRateMul);
+      overflowDamage(
+        this.run.fireRateMul,
+        this.boostTimer > 0 ? CONFIG.combat.rapidFireMultiplier : 1
+      );
     this.bullets.update(dt, this.level.getTargets());
     // Un solo aggiornamento di etichette e barra HP per frame, con il danno
     // di tutti i proiettili già applicato.
