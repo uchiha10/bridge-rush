@@ -1,6 +1,7 @@
 --- a/docs/src/game.js
 +++ b/docs/src/game.js
-@@ -20,1 +20,7 @@
+@@ -19,3 +19,9 @@
+ import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
 -import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
 +import {
 +  carriedCrowd,
@@ -9,7 +10,9 @@
 +  overflowDamage,
 +  volleyInterval,
 +} from './balance.js';
-@@ -192,1 +198,8 @@
+ import { clamp, formatCompact, lerp } from './utils.js';
+@@ -191,3 +197,10 @@
+     crowd.update(dt, this.elapsed);
 -    this.bullets.damage = fireDamage(crowd.count) * this.run.damageMul;
 +    // Danno per colpo: la cadenza delle reliquie oltre il tetto del motore
 +    // diventa danno di riporto (vedi overflowDamage), così continua a contare.
@@ -19,9 +22,10 @@
 +      fireDamage(crowd.count) *
 +      this.run.damageMul *
 +      overflowDamage(this.run.fireRateMul);
-@@ -469,1 +482,3 @@
+     this.bullets.update(dt, this.level.getTargets());
+@@ -469,2 +482,5 @@
        power: firePower(this.run),
 +      // Danno di riporto della run: barili e boss lo usano per tenere le
 +      // durate ferme mentre il rateo oltre il tetto diventa danno.
 +      overflow: overflowDamage(this.run.fireRateMul),
-       onPanel:
+       onPanel: (operation) => this.applyOperation(operation),

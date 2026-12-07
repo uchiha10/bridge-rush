@@ -1,10 +1,11 @@
 --- a/docs/src/balance.js
 +++ b/docs/src/balance.js
-@@ -271,2 +271,2 @@
+@@ -271,3 +271,3 @@
+  */
 -export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
 +export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd, overflow = 1) {
    const {
-@@ -312,2 +312,5 @@
+@@ -312,3 +312,6 @@
    const tuned = clamp(hp, bossHpMin, bossHpMax);
 -  return Math.round(Math.max(tuned, floor));
 +  // `overflow` è il danno di riporto (vedi `overflowDamage`): moltiplica HP e
@@ -12,7 +13,8 @@
 +  // stessi secondi e la cadenza oltre il tetto non si perde.
 +  return Math.round(Math.max(tuned, floor) * overflow);
  }
-@@ -324,3 +327,3 @@
+@@ -324,4 +327,4 @@
+  */
 -export function bossHpForLevel(level, power, crowd) {
 -  const hp = bossHp(power, crowd);
 +export function bossHpForLevel(level, power, crowd, overflow = 1) {
