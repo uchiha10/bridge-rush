@@ -132,6 +132,14 @@ export const CONFIG = {
     // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
     // così la regola del pannello rosso si impara una volta sola.
     tutorial: { good: { kind: 'add', value: 10 }, bad: { kind: 'sub', value: 5 } },
+    // Folla al massimo (`crowd.maxCount`): i pannelli non possono più aggiungere
+    // soldati, quindi i soldati che il tetto non lascia entrare diventano
+    // secondi di fuoco rapido (×2), 1 s ogni `overflowSecondsPerSoldiers` e mai
+    // meno di `overflowMinSeconds`. Senza, vicino al tetto ogni pannello non
+    // dava più niente e la scelta spariva proprio con la folla più forte. Il
+    // valore 40 fa sì che un +40% al tetto valga ~4 s e un fisso ~1 s.
+    overflowSecondsPerSoldiers: 40,
+    overflowMinSeconds: 1,
   },
 
   /* ------------------------------------------------------------------ */
