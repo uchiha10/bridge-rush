@@ -1,0 +1,34 @@
+--- a/docs/src/level.js
++++ b/docs/src/level.js
+@@ -145,3 +145,8 @@
+       // Valore base (folla di riferimento): viene riscritto all'ingaggio.
+-      hp: bossHpForLevel(this.number, this.power, CONFIG.balance.referenceCrowdEnd),
++      hp: bossHpForLevel(
++        this.number,
++        this.power,
++        CONFIG.balance.referenceCrowdEnd,
++        this.overflow
++      ),
+       effects: this.effects,
+@@ -228,3 +233,3 @@
+     // barili tutti identici.
+-    const targetHp = barrelHp(z / CONFIG.bridge.length, this.power);
++    const targetHp = barrelHp(z / CONFIG.bridge.length, this.power, this.overflow);
+     const hp = Math.round(targetHp * randRange(this.rng, 0.9, 1.1));
+@@ -265,3 +270,4 @@
+                   crowdCount,
+-                  this.number
++                  this.number,
++                  this.engageOverflow
+                 )
+@@ -317,2 +323,3 @@
+     this.engagePower = bossEngagePower(this.number, this.power, game?.run);
++    this.engageOverflow = bossEngageOverflow(this.number, game?.run, this.overflow);
+ 
+@@ -383,3 +390,5 @@
+         const power = this.engagePower;
+-        this.boss.setMaxHp(bossHpForLevel(this.number, power, bossCrowd));
++        this.boss.setMaxHp(
++          bossHpForLevel(this.number, power, bossCrowd, this.engageOverflow)
++        );
+         this.onBossEngaged?.();

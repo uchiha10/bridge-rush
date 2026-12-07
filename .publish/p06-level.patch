@@ -1,0 +1,26 @@
+--- a/docs/src/level.js
++++ b/docs/src/level.js
+@@ -19,2 +19,3 @@
+   barrelHpForCrowd,
++  bossEngageOverflow,
+   bossEngagePower,
+@@ -30,2 +31,3 @@
+     power = 1,
++    overflow = 1,
+     onPanel,
+@@ -48,6 +50,12 @@
+     this.power = power;
+-    // Potenza corrente, aggiornata a ogni frame: è il riferimento con cui si
+-    // ritarano gli HP dei corazzati all'apertura e del boss all'ingaggio
+-    // (bossEngagePower), così una regola sola per entrambi.
++    // Danno di riporto all'inizio del livello (vedi overflowDamage): insieme a
++    // `power` tara gli HP dei barili, così durano gli stessi secondi anche
++    // quando il rateo delle reliquie è oltre il tetto del motore.
++    this.overflow = overflow;
++    // Potenza e danno di riporto correnti, aggiornati a ogni frame: sono il
++    // riferimento con cui si ritarano gli HP dei corazzati all'apertura e del
++    // boss all'ingaggio (bossEngagePower, bossEngageOverflow), così una regola
++    // sola per entrambi.
+     this.engagePower = power;
++    this.engageOverflow = overflow;
+     this.onPanel = onPanel;

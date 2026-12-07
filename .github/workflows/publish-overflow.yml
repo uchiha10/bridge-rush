@@ -1,0 +1,29 @@
+name: publish-overflow
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Applica le patch
+        run: |
+          set -euo pipefail
+          git config user.name "bridge-rush"
+          git config user.email "actions@users.noreply.github.com"
+          for p in .publish/p0*.patch; do
+            echo "applico $p"
+            git apply "$p"
+          done
+          sha256sum -c .publish/checksums.txt
+          rm -rf .publish
+          git rm -q .github/workflows/publish-overflow.yml
+          git add -A
+          git commit -m "Pubblica il danno di riporto oltre il tetto di cadenza"
+          git push origin HEAD:main
