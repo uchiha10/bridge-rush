@@ -56,6 +56,13 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   residui (`formatHpPercent`, da `100%` a `1%`), non gli HP assoluti: il numero resta corto
   e leggibile anche quando la folla fa decine di migliaia di danno per proiettile. I
   valori precisi restano nella barra HP del boss nell'HUD.
+- Le reliquie di cadenza hanno un tetto: il gioco spara al massimo
+  `combat.maxVolleysPerSecond` salve al secondo (30, una per frame a 30 fps) e il loop
+  recupera le salve arretrate quando la cadenza chiede di più, invece di fermarsi al
+  frame rate. Il tetto vale anche per i numeri (`effectiveFireRate`): DPS, potenza della
+  run e HP di boss e barili smettono di crescere oltre quella cadenza. Senza, gli HP del
+  boss erano tarati su un fuoco che il motore non poteva consegnare e dai livelli 39-50
+  lo scontro si allungava fino a ~9 s invece di restare sui 4,7-5,1.
 - Ponte largo 11 unità, con tre corsie per i santuari; anche gli attacchi del boss
   coprono tutta la larghezza, quindi non ci sono zone sicure ai bordi.
 
@@ -140,13 +147,15 @@ non scendono sotto quelli che il DPS di ingaggio consumerebbe in quei secondi, c
 livelli alti arriva almeno il primo slam e punto debole e schivate contano. Il livello 1
 resta invariato, perché la soglia (456 HP) è sotto i suoi 608. La tabella `Salve
 discrete` rifà lo scontro a colpi veri (salve ogni `fireInterval` diviso la cadenza
-delle reliquie, con la fase della prima provata su tutto l'intervallo) e mostra due
+delle reliquie, con il tetto `maxVolleysPerSecond` e la fase della prima provata su tutto
+l'intervallo) e mostra due
 basi: prima con gli HP tarati a inizio livello, ora con gli HP ricalcolati
 all'ingaggio con la potenza corrente (reliquie del livello comprese, come fa
-`Level.update`). Con la correzione la durata resta 4,67-5,12 s a tutti i livelli
-(Δ entro ±0,7%), nessuno muore prima del primo slam e il core incassa 22-278 salve. Il
-tetto degli HP (`bossHpMax`, 500 M) limita gli HP di progetto ma non il pavimento: entro
-il livello 30 non viene toccato (378 M al 30) e la durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
+`Level.update`). Con la correzione la durata resta 4,69-5,06 s a tutti i livelli
+(Δ entro ±0,7%), nessuno muore prima del primo slam e il core incassa 34-81 salve. Il
+tetto degli HP (`bossHpMax`, 500 M) limita gli HP di progetto ma non il pavimento: fino
+al livello 36 non viene toccato (416 M), poi il pavimento lo supera (5,4 G al 50) e la
+durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
 margine minimo (secondi di fuoco per i barili, capacità di fuoco rispetto ai nemici per le
 orde). Per i barili il tempo utile parte dall'apertura della corazza, non dal raggio dei
 proiettili, e un contatto costa una frazione di folla proporzionale agli HP residui: il
@@ -174,7 +183,7 @@ Coprono la matematica pura, senza DOM né 3D: `formatCompact` (999, 1.000, 999,7
 deterministiche e mai `undefined`, anche a catalogo esaurito). In più bloccano la
 matematica condivisa con la simulazione: `applyOperation` (tutte le operazioni, con e
 senza bonus reliquie, senza arrotondamenti) e `shotsPerSecond`/`crowdDps` (soldati
-visibili, cadenza, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
+visibili, cadenza con il tetto `effectiveFireRate`, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
 non possono divergere in silenzio. Un blocco verifica che la scelta dei pannelli sia
 una vera scelta: la percentuale conviene con la folla piccola, la quantità fissa con
 quella grande, e il tutorial resta l'unica coppia con un lato negativo. Un altro blocco
