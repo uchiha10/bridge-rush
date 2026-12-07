@@ -170,8 +170,19 @@ export class Game {
     const interval = volleyInterval(this.run.fireRateMul, boost);
 
     if (this.fireTimer <= 0) {
-      this.volley();
-      this.fireTimer = interval;
+      // Più salve per frame quando la cadenza delle reliquie supera quella che un
+      // frame riesce a disegnare: si spara finché il timer non è di nuovo
+      // avanti, così il rateo è quello del modello (con il tetto in
+      // `CONFIG.combat.maxVolleysPerSecond`) e non quello del frame rate. Senza,
+      // il fuoco si fermava al frame rate e il boss dei livelli alti si
+      // allungava rispetto ai numeri.
+      let due = 0;
+      while (this.fireTimer <= 0 && due < 4) {
+        this.volley();
+        this.fireTimer += interval;
+        due += 1;
+      }
+      if (this.fireTimer <= 0) this.fireTimer = interval;
     }
 
     // Ostacoli e collisioni. Il danno è quello della folla attuale, così la
