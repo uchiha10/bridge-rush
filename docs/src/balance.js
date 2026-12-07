@@ -36,6 +36,28 @@ export function effectiveFireRate(fireRateMul = 1, boost = 1) {
 }
 
 /**
+ * Danno di riporto: la parte di cadenza che il motore non riesce a sparare.
+ *
+ * Oltre `effectiveFireRate` le salve in più semplicemente non esistono, quindi
+ * senza una conversione le reliquie di cadenza smettevano di contare appena la
+ * run arrivava al tetto (build ottimizzata: livello 13, e al 50 restava fuori
+ * il 70% del rateo). Il rateo richiesto R volte il tetto diventa danno per
+ * colpo: R^`combat.overflowDamageExponent` (0,5 = radice quadrata, quindi ×4
+ * il tetto è +100% danno). Gli HP di boss e barili ricevono lo stesso fattore
+ * (`barrelHp`, `bossHp`), così le durate degli scontri restano identiche -
+ * verificato livello per livello con `tools/balance-sim.js --levels=50`.
+ *
+ * Il fuoco rapido resta fuori dal conto: è un'accelerazione temporanea, e gli
+ * HP si tarano all'ingaggio, quando il bonus può essere attivo oppure no.
+ */
+export function overflowDamage(fireRateMul = 1) {
+  const cap = CONFIG.combat.maxVolleysPerSecond * CONFIG.combat.fireInterval;
+  const requested = Math.max(1, fireRateMul);
+  if (requested <= cap) return 1;
+  return Math.pow(requested / cap, CONFIG.combat.overflowDamageExponent);
+}
+
+/**
  * Salve al secondo: sparano solo i soldati visibili, una salva ogni
  * `fireInterval` diviso la cadenza delle reliquie (e il fuoco rapido, se
  * attivo), fino al tetto del motore (`effectiveFireRate`). È la stessa formula
@@ -81,6 +103,18 @@ export function firePower(stats) {
  */
 export function bossEngagePower(level, startPower, run) {
   return level > 1 && run ? firePower(run) : startPower;
+}
+
+/**
+ * Danno di riporto con cui si tarano gli HP all'ingaggio.
+ *
+ * Stessa regola di `bossEngagePower` (potenza corrente della run, livello 1
+ * escluso): boss e barili corazzati non possono tararsi su una cadenza e su un
+ * danno che il motore consegna in misura diversa. `fallback` è il valore di
+ * inizio livello, usato al livello 1 e dagli strumenti che non hanno una run.
+ */
+export function bossEngageOverflow(level, run, fallback = 1) {
+  return level > 1 && run ? overflowDamage(run.fireRateMul) : fallback;
 }
 
 /**
@@ -135,158 +169,3 @@ export function carriedCrowd(count, relics = 0) {
  * vantaggio delle reliquie. Con `power` 1 (livello 1) i valori sono quelli
  * di sempre.
  */
-export function barrelHp(progress, power = 1) {
-  const {
-    barrelSeconds,
-    barrelHitEfficiency,
-    barrelHpMin,
-    barrelHpMax,
-    hpPowerExponent,
-  } = CONFIG.balance;
-  const hp =
-    crowdDps(referenceCrowd(progress)) *
-    barrelSeconds *
-    barrelHitEfficiency *
-    Math.pow(Math.max(0.001, power), hpPowerExponent);
-
-  return Math.round(clamp(hp, barrelHpMin, barrelHpMax));
-}
-
-/**
- * HP di un barile CORAZZATO nel momento in cui la corazza si apre.
- *
- * Un barile corazzato non è un bersaglio da lontano: se i suoi HP restassero
- * quelli tarati sulla folla di riferimento (10-40 soldati), una folla da 200
- * lo scioglierebbe nei pochi istanti della finestra e la corazza non
- * cambierebbe niente. All'apertura gli HP si ricalcolano sul DPS della folla
- * davvero presente, con la stessa logica del boss all'ingaggio: il barile
- * resta ~`barrelSeconds` di fuoco con qualsiasi build, e la scelta vera
- * diventa schivarlo oppure pagarne una frazione di folla.
- *
- * `power` è la potenza di fuoco corrente della run all'apertura: la stessa
- * regola del boss all'ingaggio (`bossEngagePower`), così anche le reliquie
- * raccolte a metà livello contano qui e non solo sullo scontro finale. Al
- * livello 1 resta la potenza di inizio livello, come per il boss.
- *
- * `level` serve solo a decidere se vale la riduzione dei corazzati
- * (`CONFIG.barrels.armorHpFactorFromLevel` e `armorHpFactor`): la corazza
- * lascia la finestra descritta da `armorDistance` (~1,4 s a velocità iniziale,
- * ~1,0 s a quella massima) contro i 2,5 s di un barile normale, quindi ai
- * primi livelli resta un ostacolo da schivare; più avanti, con qualche
- * reliquia addosso, diventa abbattibile. La frazione non è "metà di un barile
- * normale": i barili normali sono tarati sulla folla di riferimento, questo
- * sulla folla presente, quindi nello stesso punto un corazzato resta più duro
- * di un normale (ed è per questo che paga il premio doppio). Senza `level`
- * (strumenti, test) vale il barile intero.
- */
-export function barrelHpForCrowd(progress, power, crowd, level = 0) {
-  const base = barrelHp(progress, power);
-  const ratio = crowdDps(Math.max(1, crowd)) / crowdDps(referenceCrowd(progress));
-  const { armorHpFactorFromLevel, armorHpFactor } = CONFIG.barrels;
-  const armorFactor = level >= armorHpFactorFromLevel ? armorHpFactor : 1;
-
-  // `barrelHpMax` limita gli HP alla folla di riferimento (dentro `barrelHp`),
-  // non il ricalcolo sulla folla presente: tagliare anche questo riportava il
-  // corazzato a un barile qualunque appena la folla cresceva (con i numeri
-  // attuali dal livello 20, dove la finestra della corazza lo scioglieva in un
-  // attimo). Come per il boss il tetto è un paracadute per build assurde, non
-  // un limite alla durata di fuoco: il ricalcolo serve proprio a tenerla.
-  const hp = base * ratio * armorFactor;
-  return Math.round(Math.max(hp, CONFIG.balance.barrelHpMin));
-}
-
-/**
- * Premio di un barile, dato il sorteggio `roll` in [0, 1).
- *
- * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga più
- * soldati e un fuoco rapido più lungo (`armorRewardMul`) e ha una sua
- * probabilità di reliquia (`armorRelicChance`): la reliquia resta una sola,
- * quindi non c'è niente da raddoppiare. Sta qui e non in `Level` perché è una
- * regola numerica: così si può provare senza costruire il 3D.
- */
-export function barrelBonus(roll, armored = false) {
-  const { bonusSoldiers, relicChance, rapidFireChance, armorRewardMul, armorRelicChance } =
-    CONFIG.barrels;
-  const mul = armored ? armorRewardMul : 1;
-  // Ogni probabilità è quella scritta nel config, senza moltiplicatori: il
-  // numero nella configurazione è esattamente quello che succede.
-  const relic = armored ? armorRelicChance : relicChance;
-
-  if (roll < relic) return { kind: 'relic' };
-  if (roll < relic + rapidFireChance) {
-    return { kind: 'rapidFire', seconds: CONFIG.combat.rapidFireDuration * mul };
-  }
-  return { kind: 'soldiers', value: Math.round(bonusSoldiers * mul) };
-}
-
-/**
- * HP del boss per una durata obiettivo alla folla di fine livello.
- *
- * Come i barili, `power` è la potenza di fuoco della run (danno × cadenza
- * delle reliquie): gli HP devono crescere con il danno che i proiettili fanno
- * davvero. Con la sola curva per livello il boss del 14 arrivava a 1,63 M di
- * HP mentre una build senza reliquie di danno gli faceva ~80 DPS: ore di
- * fuoco, cioè uno scontro impossibile. Ancorato alla potenza della run lo
- * scontro resta ~8 s a ogni livello e con qualsiasi build; il livello 1
- * (potenza 1) mantiene i valori di sempre. Come i barili usa `hpPowerExponent`:
- * con 1 gli HP crescevano quanto il danno e lo scontro durava uguale per
- * tutte le build; con 0,85 una build da potenza 1000 lo accorcia di ~2,8 volte.
- */
-export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd) {
-  const {
-    bossSeconds,
-    bossMinSeconds,
-    bossHitEfficiency,
-    bossHpMin,
-    bossHpMax,
-    hpPowerExponent,
-    bossCrowdExponent,
-    referenceCrowdEnd,
-  } = CONFIG.balance;
-  // `crowd` è la folla EFFETTIVA al momento dello scontro (Level la passa
-  // quando il boss si attiva), rapportata alla folla di riferimento con cui si
-  // tara la durata (`referenceCrowd` a fine ponte): al livello 1 il fattore
-  // resta 1 e i valori sono quelli di sempre. Senza questo, il trascinamento
-  // portava 5-6 volte i soldati e il boss diventava istantaneo; l'esponente
-  // compensa solo in parte, così arrivare in tanti resta un vantaggio.
-  const reference = crowdDps(referenceCrowdEnd);
-  const crowdScale = Math.pow(
-    crowdDps(Math.max(1, crowd)) / reference,
-    bossCrowdExponent
-  );
-  const hp =
-    reference *
-    bossSeconds *
-    bossHitEfficiency *
-    Math.pow(Math.max(0.001, power), hpPowerExponent) *
-    crowdScale;
-
-  // Pavimento sul tempo di fuoco: con una build forte e tanta folla il boss
-  // moriva prima del primo slam, quindi punto debole e attacchi non entravano
-  // mai in gioco. Gli HP non scendono sotto quelli che il DPS di ingaggio
-  // consumerebbe in `bossMinSeconds`. Al livello 1 la soglia è 228 HP contro
-  // 608, quindi i suoi valori restano identici.
-  const floor = crowdDps(crowd) * power * bossHitEfficiency * bossMinSeconds;
-
-  // Il pavimento si applica DOPO il tetto: `bossHpMax` limita gli HP di
-  // progetto, non la durata minima. Prima il clamp tagliava la soglia da Lv 15
-  // in su (5 M fissi con la potenza che cresceva ancora), riportando lo scontro
-  // a 2,2 s e poi a 1,2 s con zero salve sul core.
-  const tuned = clamp(hp, bossHpMin, bossHpMax);
-  return Math.round(Math.max(tuned, floor));
-}
-
-/**
- * HP del boss di un livello, con la regola di ingaggio del gioco.
- *
- * Al primo livello la folla di riferimento non c'è ancora: si arriva con una
- * ventina di soldati, quindi lo scontro con gli HP di sempre durava molto più
- * che negli altri livelli (era il più lungo della run). `bossFirstLevelScale`
- * accorcia solo quel boss; dagli altri livelli gli HP sono quelli tarati sulla
- * folla che si ha davvero addosso (`bossHp`).
- */
-export function bossHpForLevel(level, power, crowd) {
-  const hp = bossHp(power, crowd);
-  if (level !== 1) return hp;
-  return Math.round(hp * CONFIG.balance.bossFirstLevelScale);
-}
