@@ -1,0 +1,29 @@
+--- a/docs/src/projectiles.js
++++ b/docs/src/projectiles.js
+@@ -55,6 +55,26 @@
+   }
+ 
+   /**
++   * Slot da riusare: il cursore se è spento o non punta a niente, altrimenti il
++   * primo proiettile che non punta a un bersaglio. Riciclare quelli "a vuoto"
++   * non toglie danno, perché avrebbero mancato comunque.
++   */
++  pickSlot() {
++    const start = this.cursor;
++    const oldest = this.items[start];
++    if (!oldest.active || !oldest.aimed) return start;
++
++    for (let k = 1; k < this.items.length; k += 1) {
++      const index = (start + k) % this.items.length;
++      const item = this.items[index];
++      if (!item.active || !item.aimed) return index;
++    }
++
++    // Tutti diretti a un bersaglio: si perde il più vecchio, come prima.
++    return start;
++  }
++
++  /**
+    * Muove i proiettili e verifica le collisioni.
+    * `targets` è un array riusato di { x, z, radius, active, hit(damage) }.
+    * Il controllo usa il segmento percorso nel frame per non "bucare" i bersagli.
