@@ -121,6 +121,33 @@ export function applyOperation(operation, count, run = {}) {
   return next;
 }
 
+/**
+ * Esito di un pannello, tetto della folla compreso.
+ *
+ * Finché la folla cresce è solo `applyOperation` più il taglio a
+ * `crowd.maxCount`. Quando il tetto morde, i soldati che non entrano
+ * (`overflow`) non si perdono: diventano secondi di fuoco rapido, 1 s ogni
+ * `panels.overflowSecondsPerSoldiers`, mai meno di `overflowMinSeconds`.
+ * Senza, vicino al tetto ogni pannello non dava più niente e la scelta
+ * spariva proprio con la folla più forte.
+ */
+export function panelOutcome(operation, count, run = {}) {
+  const cap = CONFIG.crowd.maxCount;
+  const wanted = applyOperation(operation, count, run);
+  const next = Math.max(0, Math.min(cap, wanted));
+  // Solo i guadagni possono sbattere sul tetto: una perdita resta una perdita.
+  const overflow = wanted > count ? Math.max(0, wanted - cap) : 0;
+  const rapidFireSeconds =
+    overflow > 0
+      ? Math.max(
+          CONFIG.panels.overflowMinSeconds,
+          overflow / CONFIG.panels.overflowSecondsPerSoldiers
+        )
+      : 0;
+
+  return { count: next, overflow, rapidFireSeconds };
+}
+
 export function formatOperation(op) {
   switch (op.kind) {
     case 'add':
