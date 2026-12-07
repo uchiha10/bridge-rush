@@ -1,0 +1,27 @@
+--- a/docs/src/game.js
++++ b/docs/src/game.js
+@@ -20,1 +20,7 @@
+-import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
++import {
++  carriedCrowd,
++  fireDamage,
++  firePower,
++  overflowDamage,
++  volleyInterval,
++} from './balance.js';
+@@ -192,1 +198,8 @@
+-    this.bullets.damage = fireDamage(crowd.count) * this.run.damageMul;
++    // Danno per colpo: la cadenza delle reliquie oltre il tetto del motore
++    // diventa danno di riporto (vedi overflowDamage), così continua a contare.
++    // Gli HP di boss e barili ricevono lo stesso fattore (Level.overflow), e le
++    // durate degli scontri restano quelle di progetto.
++    this.bullets.damage =
++      fireDamage(crowd.count) *
++      this.run.damageMul *
++      overflowDamage(this.run.fireRateMul);
+@@ -469,1 +482,3 @@
+       power: firePower(this.run),
++      // Danno di riporto della run: barili e boss lo usano per tenere le
++      // durate ferme mentre il rateo oltre il tetto diventa danno.
++      overflow: overflowDamage(this.run.fireRateMul),
+       onPanel:
