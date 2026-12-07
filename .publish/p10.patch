@@ -1,0 +1,12 @@
+--- a/docs/src/game.js
++++ b/docs/src/game.js
+@@ -80,6 +80,9 @@
+     this._shotPoint = new THREE.Vector3();
+     this._lookTarget = new THREE.Vector3();
+     this._lastTime = performance.now();
++    // Campionamento del contatore di fluidità (fps e proiettili in volo).
++    this._perfSeconds = 0;
++    this._perfFrames = 0;
+ 
+     /* ------------------------------ input ----------------------------- */
+     new DragInput(canvas, {
