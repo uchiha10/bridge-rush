@@ -1,0 +1,25 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -210,6 +210,22 @@
+     this.perfExtremes.classList.toggle('hot', hot);
+   }
+ 
++  /**
++   * Azzera il contatore e i suoi estremi: lo chiama il Game a inizio run, così
++   * il caso peggiore è quello della partita appena cominciata e non quella
++   * prima.
++   */
++  resetPerf() {
++    this.perfMinFps = null;
++    this.perfMaxBullets = 0;
++    this.lastPerfFps = null;
++    this.lastPerfBullets = null;
++    if (!this.perfChip) return;
++    this.perfChip.classList.remove('warn');
++    this.perfChip.classList.remove('hot');
++    this.renderPerfExtremes();
++  }
++
+   /** Mute: icona del pulsante e stato accessibile. */
+   setMuted(muted) {
+     if (!this.muteButton) return;
