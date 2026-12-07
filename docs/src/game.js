@@ -15,10 +15,15 @@ import { createWorld } from './world.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
 import { readBest, writeBest } from './storage.js';
-import { applyOperation as applyPanelOperation, formatOperation } from './panels.js';
+import { formatOperation, panelOutcome } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
 import { carriedCrowd, fireDamage, firePower, volleyInterval } from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
+
+/** Secondi con la virgola e un decimale, per i popup dei bonus. */
+function formatSeconds(seconds) {
+  return `${seconds.toFixed(1).replace('.', ',')}s`;
+}
 
 export class Game {
   constructor({ canvas, ui }) {
@@ -239,28 +244,41 @@ export class Game {
     this.ui.hideHint();
   }
 
-  /** Applica l'operazione del pannello (fissa nel tutorial, percentuale poi). */
+  /**
+   * Applica l'operazione del pannello (fissa nel tutorial, percentuale poi).
+   *
+   * La matematica sta in panels.js: la stessa funzione la usa la simulazione di
+   * bilanciamento, così le due non possono divergere. Con la folla al tetto i
+   * soldati che non entrano diventano secondi di fuoco rapido
+   * (`panelOutcome`), altrimenti vicino al tetto i pannelli non davano più
+   * niente.
+   */
   applyOperation(operation) {
     if (this.state !== 'playing') return;
 
     this.audio.play('panel');
     const before = this.crowd.count;
-
-    // La matematica sta in panels.js: la stessa funzione la usa la simulazione
-    // di bilanciamento, così le due non possono divergere.
-    this.crowd.setCount(applyPanelOperation(operation, before, this.run));
+    const { count, rapidFireSeconds } = panelOutcome(operation, before, this.run);
+    this.crowd.setCount(count);
     const positive = this.crowd.count >= before;
+    const x = this.crowd.position.x;
+    // sopra il contatore della folla, per non coprirlo
+    const y = this.crowd.label.position.y + 0.8;
+    const z = this.crowd.position.z;
 
-    this.effects.popup(
-      formatOperation(operation),
-      this.crowd.position.x,
-      // sopra il contatore della folla, per non coprirlo
-      this.crowd.label.position.y + 0.8,
-      this.crowd.position.z,
-      {
+    if (rapidFireSeconds > 0) {
+      // Folla al tetto: la ricompensa non si butta, cambia forma.
+      this.boostTimer += rapidFireSeconds;
+      this.ui.setBoost(true);
+      this.audio.play('boost');
+      this.effects.popup(`+${formatSeconds(rapidFireSeconds)} FUOCO ×2`, x, y, z, {
+        background: 'rgba(217, 119, 6, 0.95)',
+      });
+    } else {
+      this.effects.popup(formatOperation(operation), x, y, z, {
         background: positive ? 'rgba(37, 99, 235, 0.94)' : 'rgba(220, 38, 38, 0.94)',
-      }
-    );
+      });
+    }
 
     if (this.crowd.count <= 0) this.handleGameOver('pannello');
   }
