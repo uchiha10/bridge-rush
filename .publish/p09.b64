@@ -1,0 +1,22 @@
+--- a/docs/src/ui.js
++++ b/docs/src/ui.js
+@@ -188,6 +188,19 @@
+     this.perfChip.classList.toggle('hot', hot);
+   }
+ 
++  /** Riga del caso peggiore: minimo di fps e massimo di proiettili della run. */
++  renderPerfExtremes() {
++    if (!this.perfExtremes) return;
++
++    if (this.perfMinFpsElement) {
++      this.perfMinFpsElement.textContent =
++        this.perfMinFps === null ? '–' : String(this.perfMinFps);
++    }
++    if (this.perfMaxBulletsElement) {
++      this.perfMaxBulletsElement.textContent = String(this.perfMaxBullets);
++    }
++  }
++
+   /** Mute: icona del pulsante e stato accessibile. */
+   setMuted(muted) {
+     if (!this.muteButton) return;
