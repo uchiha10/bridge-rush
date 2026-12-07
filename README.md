@@ -4,7 +4,9 @@ Prototipo giocabile di crowd runner 3D verticale in stile Last War, fatto con Th
 Guida la folla lungo un ponte, passa sui pannelli matematici per moltiplicare i soldati
 (il primo è sempre `+10 / −5`, gli altri affiancano una percentuale e una quantità fissa:
 quale convenga dipende dai soldati che hai in quel momento, quindi la scelta va
-letta e calcolata: nessun cartello dice quale lato è meglio), evita i barili — alcuni
+letta e calcolata: nessun cartello dice quale lato è meglio; con la folla al massimo
+(`crowd.maxCount`) i soldati che il tetto non lascia entrare diventano secondi di fuoco
+rapido ×2, uno ogni 40 soldati e mai meno di uno), evita i barili — alcuni
 corazzati, che si aprono solo da vicino — affronta le orde (dai livelli alti arrivano
 anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
@@ -174,7 +176,10 @@ senza bonus reliquie, senza arrotondamenti) e `shotsPerSecond`/`crowdDps` (solda
 visibili, cadenza, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
 non possono divergere in silenzio. Un blocco verifica che la scelta dei pannelli sia
 una vera scelta: la percentuale conviene con la folla piccola, la quantità fissa con
-quella grande, e il tutorial resta l'unica coppia con un lato negativo. Un ultimo test
+quella grande, e il tutorial resta l'unica coppia con un lato negativo. Un altro blocco
+verifica che al tetto della folla i pannelli non sprecino la ricompensa: i soldati in
+eccesso diventano secondi di fuoco rapido (mai sotto il minimo), mentre le operazioni in
+perdita restano perdite. Un ultimo test
 esegue la simulazione come processo separato e verifica l'output: niente NaN, durate
 positive, delta coerenti con le durate, sconfitte solo dove la folla può azzerarsi,
 margine dei barili senza segno (con il ritardo dichiarato quando è zero), capacità di
