@@ -1,0 +1,11 @@
+--- a/docs/src/game.js
++++ b/docs/src/game.js
+@@ -530,6 +535,8 @@
+       onBossEngaged: () => this.startBossFight(),
+       onBossDamaged: (hp, maxHp) => this.ui.setBossHp(hp, maxHp),
+       onBossDefeated: () => this.handleBossDefeated(),
++      // Costruzione diluita sui frame: il primo frame del round resta leggero.
++      defer: true,
+     });
+ 
+     this.stopZ = this.level.bossZ - CONFIG.movement.stopBeforeBoss;
