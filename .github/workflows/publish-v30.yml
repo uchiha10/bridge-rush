@@ -1,0 +1,24 @@
+name: publish-v30
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Assemble and commit
+        run: |
+          set -euo pipefail
+          cat .publish/p00 .publish/p01 .publish/p02 .publish/p03 .publish/p04 .publish/p05 .publish/p06 .publish/p07 .publish/p08 > /tmp/projectiles.js
+          echo "18c38a4b97e4852b14ea2b9b0332f892be8c9071f7757dce4dcf645f817d407e  /tmp/projectiles.js" | sha256sum -c -
+          cp /tmp/projectiles.js docs/src/projectiles.js
+          rm -rf .publish
+          git config user.name "uchiha10"
+          git config user.email "exp20@hotmail.it"
+          git add -A .publish docs/src/projectiles.js
+          git commit -m "perf: tutti i proiettili in un solo InstancedMesh"
+          git push origin main
