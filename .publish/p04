@@ -1,0 +1,26 @@
+   * ricicla prima un proiettile che non ha niente davanti (`aimsAtTarget`), e
+   * solo se sono tutti diretti a un bersaglio si torna al più vecchio.
+   */
+  spawn(x, y, z) {
+    const index = this.pickSlot();
+    const item = this.items[index];
+    this.cursor = (this.cursor + 1) % this.items.length;
+
+    item.active = true;
+    item.aimed = this.aimsAtTarget(x, z);
+    item.life = this.config.bulletLife;
+    item.x = x;
+    item.y = y;
+    item.z = z;
+    this.writeInstance(index, x, y, z, true);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Slot da riusare: il cursore se è spento o non punta a niente, altrimenti il
+   * primo proiettile che non punta a un bersaglio. Riciclare quelli "a vuoto"
+   * non toglie danno, perché avrebbero mancato comunque.
+   */
+  pickSlot() {
+    const start = this.cursor;
+    const oldest = this.items[start];
