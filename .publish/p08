@@ -1,0 +1,8 @@
+    for (let index = 0; index < this.items.length; index += 1) {
+      const item = this.items[index];
+      item.active = false;
+      this.writeInstance(index, item.x, item.y, item.z, false);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
