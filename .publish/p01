@@ -1,0 +1,22 @@
+    const geometry = new THREE.CapsuleGeometry(0.125, 0.5, 4, 8);
+    geometry.rotateX(Math.PI / 2);
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xffe066,
+      emissive: 0xff9f1c,
+      emissiveIntensity: 2.2,
+      roughness: 0.35,
+      metalness: 0,
+    });
+
+    // Un solo oggetto da disegnare per tutti i colpi: `poolSize` istanze.
+    // Un proiettile spento resta nella sua istanza con scala 0, quindi non
+    // produce pixel ma nemmeno una chiamata di disegno in più.
+    this.mesh = new THREE.InstancedMesh(geometry, material, config.poolSize);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false; // i proiettili sono piccoli e velocissimi
+    scene.add(this.mesh);
+
+    // Unica fonte di verità per la posizione sono `x`/X/`z: `life` e
+    // `active` bastano come stato del proiettile.
+    this.items = [];
