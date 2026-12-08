@@ -1,0 +1,23 @@
+    this._matrix = new THREE.Matrix4();
+    this._position = new THREE.Vector3();
+    this._hidden = new THREE.Vector3(0, 0, 0);
+    this._scale = new THREE.Vector3(1, 1, 1);
+    this._quaternion = new THREE.Quaternion();
+
+    for (let i = 0; i < config.poolSize; i += 1) {
+      this.items.push({ active: false, aimed: false, life: 0, x: 0, y: 0, z: 0 });
+      this.writeInstance(i, 0, 0, 0, false);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+
+    this.cursor = 0;
+    // Ultima lista di bersagli vista da `update`: serve al momento dello sparo
+    // per sapere se un proiettile è diretto a qualche cosa (vedi `pickSlot`).
+    this.targets = [];
+  }
+
+  /**
+   * Scrive la posa di un'istanza: posizione vera se il colpo è in volo, scala 0
+   * se è spento (l'istanza non produce pixel, ma il disegno resta uno solo).
+   */
+  writeInstance(index, x, y, z, visible) {
