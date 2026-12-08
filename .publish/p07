@@ -1,0 +1,28 @@
+        for (let i = 0; i < targets.length; i += 1) {
+          const target = targets[i];
+          if (!target.active) continue;
+          if (target.z + target.radius < startZ - 0.2) continue;
+          if (target.z - target.radius > item.z + 0.2) continue;
+          if (Math.abs(target.x - item.x) > target.radius + 0.18) continue;
+
+          target.hit(this.damage);
+          consumed = true;
+          break;
+        }
+      }
+
+      if (consumed || item.life <= 0) {
+        item.active = false;
+        this.writeInstance(index, item.x, item.y, item.z, false);
+      } else {
+        this.writeInstance(index, item.x, item.y, item.z, true);
+      }
+      moved = true;
+    }
+
+    // Una sola scrittura della matrice delle istanze per frame.
+    if (moved) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Nasconde tutti i proiettili (nuovo livello / menu). */
+  reset() {
