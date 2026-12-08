@@ -37,6 +37,10 @@ export class Level {
     onBossDamaged,
     onBossDefeated,
     onWeakPoint,
+    // `defer`: la costruzione avviene un passo per frame (vedi buildNext)
+    // invece di colpo. Il Game lo usa per non avere un frame lungo all'inizio
+    // di ogni round; test e strumenti lasciano il valore di partenza.
+    defer = false,
   }) {
     // Tutto il livello vive in un unico gruppo: creazione, rimozione e
     // pulizia delle risorse si riducono a un solo oggetto.
@@ -77,19 +81,32 @@ export class Level {
     this.bossEngaged = false;
     this.prevCrowdZ = null;
     this.targets = [];
+    // Passi di costruzione ancora da fare (vedi buildSteps e buildNext).
+    // Il boss si crea subito: la sua z decide la fine del ponte, che serve al
+    // Game già all'inizio del round.
+    this.boss = this.createBoss();
+    this.building = this.buildSteps();
+    this.built = false;
 
-    this.build();
+    if (!defer) this.buildAll();
   }
 
   /* ------------------------------------------------------------------ */
   /* Costruzione                                                         */
   /* ------------------------------------------------------------------ */
 
-  build() {
+  /**
+   * Costruzione del livello: un ostacolo per passo.
+   *
+   * È un generatore e non un ciclo: `yield` sospende la costruzione e la
+   * riprende al frame dopo (vedi buildNext). Estrazioni casuali e distanze
+   * restano nello stesso ordine di un ciclo intero, quindi il tracciato di un
+   * livello non cambia (i test lo verificano confrontando i due modi).
+   */
+  *buildSteps() {
     const cfg = CONFIG;
     const width = cfg.bridge.deckWidth;
-    const bossZ = cfg.bridge.length - cfg.boss.zClear;
-    const endZ = bossZ - 18;
+    const endZ = this.boss.z - 18;
 
     // Santuari: le posizioni si scelgono PRIMA, così nessun ostacolo finisce
     // sopra un santuario e c'è spazio per leggere le tre reliquie.
@@ -112,9 +129,16 @@ export class Level {
     while (z < endZ) {
       const nextShrine = shrineZs[shrineIndex];
       if (nextShrine !== undefined && z > nextShrine - cfg.shrines.clearance) {
-        this.addShrine(nextShrine);
+        const shrine = this.addShrine(nextShrine);
         shrineIndex += 1;
         z = nextShrine + cfg.shrines.clearance;
+        if (shrine) {
+          // Un piedistallo per passo: ognuno crea i suoi cartelli (canvas).
+          for (let i = 0; i < shrine.relics.length; i += 1) {
+            shrine.addPedestal(i);
+            yield;
+          }
+        }
         continue;
       }
 
@@ -138,10 +162,17 @@ export class Level {
       }
 
       step += 1;
+      // Un ostacolo per passo: il frame può chiudersi qui (vedi buildNext).
+      yield;
     }
 
-    this.boss = new Boss(this.root, {
-      z: bossZ,
+    this.built = true;
+  }
+
+  /** Boss in fondo al ponte. */
+  createBoss() {
+    return new Boss(this.root, {
+      z: CONFIG.bridge.length - CONFIG.boss.zClear,
       // Valore base (folla di riferimento): viene riscritto all'ingaggio.
       hp: bossHpForLevel(
         this.number,
@@ -154,6 +185,35 @@ export class Level {
       onDefeated: this.onBossDefeated,
       onWeakPoint: this.onWeakPoint,
     });
+  }
+
+  /** Costruisce tutto subito: è il modo usato da test e strumenti. */
+  buildAll() {
+    this.buildNext(Infinity);
+  }
+
+  /**
+   * Costruisce i prossimi ostacoli entro un piccolo budget di tempo (almeno
+   * uno, così la costruzione finisce anche se un passo è lento).
+   *
+   * Il Game lo chiama una volta per frame: all'inizio del round non c'è più un
+   * solo frame con tutte le geometrie e le etichette del livello (era il calo
+   * di fps all'inizio di ogni round), ma tanti frame leggeri. I passi sono in
+   * ordine di z, quindi il pezzo di ponte davanti alla folla esiste subito.
+   * Restituisce true se resta ancora qualcosa da costruire.
+   */
+  buildNext(budgetMs = 3) {
+    if (this.built || !this.building) return false;
+
+    const start = performance.now();
+    do {
+      if (this.building.next().done) {
+        this.built = true;
+        return false;
+      }
+    } while (performance.now() - start < budgetMs);
+
+    return true;
   }
 
   addPanelPair(z, width, mode = 'normal', index = 0) {
@@ -196,16 +256,19 @@ export class Level {
     const relics = rollChoices(this.rng, CONFIG.shrines.choices);
     // Nessuna reliquia disponibile: un santuario senza piedistalli non avrebbe
     // senso (e `consume` non avrebbe nulla da dare).
-    if (relics.length === 0) return;
+    if (relics.length === 0) return null;
 
     const shrine = new Shrine(this.root, {
       z,
       width: CONFIG.bridge.deckWidth,
       spread: CONFIG.shrines.spread,
       relics,
+      // I piedistalli li aggiunge il generatore, uno per passo.
+      deferPedestals: true,
     });
 
     this.shrines.push(shrine);
+    return shrine;
   }
 
   /**
@@ -461,6 +524,11 @@ export class Level {
 
   /** Pulizia completa quando si passa al livello successivo. */
   dispose() {
+    // La costruzione può essere ancora a metà (livello lasciato prima della
+    // fine dei passi): fermarla, altrimenti aggiungerebbe oggetti a un gruppo
+    // già tolto dalla scena.
+    this.building = null;
+    this.built = true;
     this.root.removeFromParent();
     disposeObject3D(this.root);
   }

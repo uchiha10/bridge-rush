@@ -163,6 +163,11 @@ export class Game {
   }
 
   update(dt) {
+    // Il livello si costruisce un passo per frame (vedi Level.buildNext):
+    // all'inizio di un round non c'è più un solo frame con tutti gli ostacoli,
+    // le geometrie e le etichette del livello, che prima faceva calare gli fps.
+    this.level?.buildNext();
+
     if (this.state === 'playing') {
       this.updatePlaying(dt);
     } else if (this.state === 'bossDefeated') {
@@ -530,6 +535,8 @@ export class Game {
       onBossEngaged: () => this.startBossFight(),
       onBossDamaged: (hp, maxHp) => this.ui.setBossHp(hp, maxHp),
       onBossDefeated: () => this.handleBossDefeated(),
+      // Costruzione diluita sui frame: il primo frame del round resta leggero.
+      defer: true,
     });
 
     this.stopZ = this.level.bossZ - CONFIG.movement.stopBeforeBoss;

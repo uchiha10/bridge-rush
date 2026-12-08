@@ -18,9 +18,10 @@ import { LabelSprite } from './utils.js';
 const LABEL_ASPECT = 3.4;
 
 export class Shrine {
-  constructor(parent, { z, width, spread, relics }) {
+  constructor(parent, { z, width, spread, relics, deferPedestals = false }) {
     this.z = z;
     this.relics = relics;
+    this.spread = spread;
     this.active = true;
     this.chosen = -1;
     this.fade = 1;
@@ -52,10 +53,21 @@ export class Shrine {
     stripe.position.y = 0.05;
     this.group.add(stripe);
 
-    relics.forEach((relic, index) => {
-      const x = (index - (relics.length - 1) / 2) * spread;
-      this.choices.push(this.createPedestal(x, relic, index));
-    });
+    if (!deferPedestals) {
+      relics.forEach((relic, index) => this.addPedestal(index));
+    }
+  }
+
+  /**
+   * Aggiunge il piedistallo `index` (cristallo, anello e cartelli).
+   *
+   * È separato dal costruttore perché ogni piedistallo crea i suoi canvas
+   * (tre o quattro etichette): il livello lo chiama un passo per frame, così
+   * all'inizio del round non ci sono tutti questi canvas in un solo frame.
+   */
+  addPedestal(index) {
+    const x = (index - (this.relics.length - 1) / 2) * this.spread;
+    this.choices.push(this.createPedestal(x, this.relics[index], index));
   }
 
   createPedestal(x, relic, index) {
@@ -175,7 +187,9 @@ export class Shrine {
    * alla X della folla, illumina il prescelto e avvia la dissolvenza.
    */
   consume(crowdX) {
-    if (!this.active) return null;
+    // Piedistalli non ancora costruiti (costruzione diluita sui frame): il
+    // santuario resta da scegliere, come se la folla non fosse ancora arrivata.
+    if (!this.active || this.choices.length === 0) return null;
 
     this.active = false;
     this.hold = 0.45;
