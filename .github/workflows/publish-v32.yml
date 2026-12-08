@@ -1,0 +1,36 @@
+name: publish-v32
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Applica la patch e verifica i byte
+        run: |
+          set -euo pipefail
+          if head -c 2 .publish/p.diff.gz | grep -q '^H4'; then
+            tr -d '\n' < .publish/p.diff.gz | base64 -d | gunzip > /tmp/p.diff
+          else
+            gunzip -c .publish/p.diff.gz > /tmp/p.diff
+          fi
+          sha256sum -c <<'EOF'
+          ad3519d92d0692eb03dcbe4fb801c45735d29ed9c038aece0bc8e78fbb6eb627  /tmp/p.diff
+          EOF
+          git apply --check /tmp/p.diff
+          git apply /tmp/p.diff
+          echo "358a748367da035ab8821502f8eaaefd2434ebffd178650f2c8157380bf9f625  docs/src/config.js" | sha256sum -c -
+          echo "59532789319547c465cdbae95bfecb7977d955d8c292cf1c61afd00177a27269  docs/src/boss.js" | sha256sum -c -
+          echo "30cead242114fe0cfc5f0dfb3e74c2cb2a15ef6dac064f04c48a0a17762427c5  docs/src/game.js" | sha256sum -c -
+          echo "198aaebc2ec98a69511df3a2f54a15338eccf4c9137026dea34c4ce680107654  docs/src/level.js" | sha256sum -c -
+      - name: Commit e push
+        run: |
+          git config user.name "publish-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/src/config.js docs/src/boss.js docs/src/game.js docs/src/level.js
+          git commit -m "v32: lo slam punta la corsia della folla e la stende per 0,6 s"
+          git push origin main
