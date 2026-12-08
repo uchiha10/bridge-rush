@@ -1,0 +1,20 @@
+--- a/docs/src/level.js
++++ b/docs/src/level.js
+@@ -112,9 +129,16 @@
+     while (z < endZ) {
+       const nextShrine = shrineZs[shrineIndex];
+       if (nextShrine !== undefined && z > nextShrine - cfg.shrines.clearance) {
+-        this.addShrine(nextShrine);
++        const shrine = this.addShrine(nextShrine);
+         shrineIndex += 1;
+         z = nextShrine + cfg.shrines.clearance;
++        if (shrine) {
++          // Un piedistallo per passo: ognuno crea i suoi cartelli (canvas).
++          for (let i = 0; i < shrine.relics.length; i += 1) {
++            shrine.addPedestal(i);
++            yield;
++          }
++        }
+         continue;
+       }
+ 
