@@ -7,7 +7,7 @@
  * separate (il tetto del pool) il telefono passava 600 chiamate di disegno a
  * ogni frame e gli fps scendevano a ~22 appena il pool si riempiva.
  *
- * L'InstancedMesh da solo non basta: disgnava tutte e `poolSize` le istanze
+ * L'InstancedMesh da solo non basta: disegnava tutte e `poolSize` le istanze
  * anche con pochi colpi in volo, quindi la scheda grafica lavorava 600 capsule
  * (163.200 triangoli) per frame. Ora `count` è il numero di colpi davvero in
  * volo e le istanze si scrivono in fila dallo slot 0 (vedi `update`), quindi il
