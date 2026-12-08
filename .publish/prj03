@@ -1,0 +1,25 @@
+  /** Scrive la posa di un'istanza disegnata (slot 0..count-1, scala 1). */
+  writeInstance(index, x, y, z) {
+    this._position.set(x, y, z);
+    this._matrix.makeTranslation(this._position.x, this._position.y, this._position.z);
+    this.mesh.setMatrixAt(index, this._matrix);
+  }
+
+  /**
+   * Quanti proiettili sono in volo: lo legge il contatore dell'HUD, campionato
+   * due volte al secondo, quindi il costo (una scansione del pool) è trascurabile.
+   */
+  get activeCount() {
+    let active = 0;
+    for (const item of this.items) {
+      if (item.active) active += 1;
+    }
+    return active;
+  }
+
+  /**
+   * Riattiva un proiettile dal pool.
+   *
+   * A cadenza piena il pool gira in meno di un secondo, quindi il proiettile
+   * più vecchio viene riusato mentre è ancora in volo: senza accorgimenti si
+   * butta via proprio quello che sta per arrivare a un bersaglio lontano,
