@@ -17,6 +17,6 @@
     this.mesh.frustumCulled = false; // i proiettili sono piccoli e velocissimi
     scene.add(this.mesh);
 
-    // Unica fonte di verità per la posizione sono `x`/X/`z: `life` e
+    // Unica fonte di verità per la posizione sono `x`/`y`/`z`: `life` e
     // `active` bastano come stato del proiettile.
     this.items = [];
