@@ -70,6 +70,9 @@ export class Game {
     this.elapsed = 0;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    // Secondi in cui la folla è a terra dopo uno slam: non spara (vedi
+    // stunCrowd). Zero a ogni nuovo livello.
+    this.stunTimer = 0;
     this.victoryTimer = 0;
     // Ultimo danno subito: serve al game over per dire DA COSA è morta la
     // folla (barile, orda, slam, pannello), invece della sola percentuale.
@@ -208,12 +211,17 @@ export class Game {
       if (this.boostTimer <= 0) this.ui.setBoost(false);
     }
 
-    // Salve automatiche: spara ogni soldato visibile.
+    // Salve automatiche: spara ogni soldato visibile. Con la folla a terra per
+    // uno slam il timer si azzera, altrimenti al rialzarsi partirebbe una
+    // raffica arretrata di tutte le salve perse.
     this.fireTimer -= dt;
     const boost = this.boostTimer > 0 ? CONFIG.combat.rapidFireMultiplier : 1;
     const interval = volleyInterval(this.run.fireRateMul, boost);
 
-    if (this.fireTimer <= 0) {
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      this.fireTimer = 0;
+    } else if (this.fireTimer <= 0) {
       // Più salve per frame quando la cadenza delle reliquie supera quella che un
       // frame riesce a disegnare: si spara finché il timer non è di nuovo
       // avanti, così il rateo è quello del modello (con il tetto in
@@ -417,6 +425,26 @@ export class Game {
   }
 
   /**
+   * Slam incassato: la folla finisce a terra e non spara per `seconds`.
+   *
+   * Non è solo un danno: uno slam che passa toglie soldati e fuoco insieme,
+   * quindi lo scontro col boss si allunga e gli slam successivi arrivano
+   * prima. Chi si sposta fuori dalla corsia non lo prende mai (vedi
+   * `Boss.aimedPattern`), quindi la penalità è tutta per chi resta fermo.
+   */
+  stunCrowd(seconds) {
+    if (this.state !== 'playing' || !(seconds > 0)) return;
+    this.stunTimer = Math.max(this.stunTimer, seconds);
+    this.effects.popup(
+      'STESO',
+      this.crowd.position.x,
+      this.crowd.label.position.y + 0.8,
+      this.crowd.position.z,
+      { background: 'rgba(120, 53, 15, 0.95)' }
+    );
+  }
+
+  /**
    * Danno alla folla (barili travolti, nemici, slam): 1 soldato per unità.
    * `cause` è chi ha fatto il danno, e finisce nel game over.
    */
@@ -559,6 +587,7 @@ export class Game {
     this.speed = this.baseSpeed;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    this.stunTimer = 0;
     this.victoryTimer = 0;
     this.state = 'playing';
 

@@ -4,6 +4,9 @@
  * - Tre fasi in base agli HP: cambiano colore, frequenza e numero di corsie.
  * - Slam telegrafato: una o due corsie si accendono, poi colpiscono la folla
  *   con un danno percentuale. La corsia libera è sempre una.
+ * - Dal livello `CONFIG.boss.aimFromLevel` lo slam punta anche la corsia della
+ *   folla, e chi lo incassa resta steso `CONFIG.boss.stunSeconds` senza
+ *   sparare: restare fermi non è più una strategia.
  * - Dopo ogni slam il core si espone per pochi secondi: è un bersaglio
  *   separato e più piccolo, e i colpi che lo centrano fanno danno ×3.
  */
@@ -12,8 +15,11 @@ import { CONFIG } from './config.js';
 import { LabelSprite, formatCompact, formatHpPercent, lerp } from './utils.js';
 
 export class Boss {
-  constructor(parent, { z, hp, effects, onDamage, onDefeated, onWeakPoint }) {
+  constructor(parent, { z, hp, level = 1, effects, onDamage, onDefeated, onWeakPoint }) {
     this.z = z;
+    // Da `aimFromLevel` lo slam punta la corsia della folla (vedi
+    // `aimedPattern`). Il livello 1 e 2 restano come prima: si sta imparando.
+    this.aim = level >= CONFIG.boss.aimFromLevel;
     this.maxHp = hp;
     this.hp = hp;
     this.alive = true;
@@ -377,10 +383,40 @@ export class Boss {
   /* Attacchi a corsia                                                   */
   /* ------------------------------------------------------------------ */
 
-  startAttack() {
+  /** Nome della corsia più vicina alla X della folla. */
+  laneForX(x) {
+    let best = 'center';
+    let bestDistance = Infinity;
+    for (const [name, laneX] of Object.entries(CONFIG.boss.laneCenters)) {
+      const distance = Math.abs(x - laneX);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = name;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Corsie dello slam. Con `aim` la corsia della folla entra sempre
+   * nell'attacco: se il pattern non la prevede si sostituisce la sua ultima
+   * corsia, così almeno una resta libera (i pattern ne coprono al massimo due
+   * su tre). Chi si sposta esce sempre; chi resta fermo viene preso ogni volta.
+   */
+  aimedPattern(pattern, crowd) {
+    if (!this.aim || !crowd) return pattern.slice();
+    const lane = this.laneForX(crowd.position.x);
+    if (pattern.includes(lane)) return pattern.slice();
+    const aimed = pattern.slice(0, -1);
+    aimed.push(lane);
+    return aimed.length ? aimed : [lane];
+  }
+
+  startAttack(crowd = null) {
     const config = this.phaseConfig;
-    const pattern = config.patterns[this.attackPattern % config.patterns.length];
+    const base = config.patterns[this.attackPattern % config.patterns.length];
     this.attackPattern += 1;
+    const pattern = this.aimedPattern(base, crowd);
 
     this.attack = {
       lanes: pattern.slice(),
@@ -437,6 +473,9 @@ export class Boss {
       `-${formatCompact(amount)}`,
       'boss'
     );
+    // Slam incassato: la folla finisce a terra e per un momento non spara.
+    // Chi schiva non lo prende, quindi la penalità non tocca il gioco pulito.
+    game.stunCrowd?.(CONFIG.boss.stunSeconds);
   }
 
   updateCombat(dt, elapsed, crowd, game) {
@@ -497,7 +536,7 @@ export class Boss {
     }
 
     this.attackCooldown -= dt;
-    if (this.attackCooldown <= 0) this.startAttack();
+    if (this.attackCooldown <= 0) this.startAttack(crowd);
   }
 
   /* ------------------------------------------------------------------ */

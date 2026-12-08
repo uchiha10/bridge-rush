@@ -173,6 +173,8 @@ export class Level {
   createBoss() {
     return new Boss(this.root, {
       z: CONFIG.bridge.length - CONFIG.boss.zClear,
+      // Deciding se lo slam punta la corsia della folla (CONFIG.boss.aimFromLevel).
+      level: this.number,
       // Valore base (folla di riferimento): viene riscritto all'ingaggio.
       hp: bossHpForLevel(
         this.number,

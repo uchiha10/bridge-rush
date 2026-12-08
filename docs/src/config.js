@@ -303,6 +303,26 @@ export const CONFIG = {
     // resta fermo, quindi il core resta dentro il petto.
     coreLaneOffset: 1.1,
 
+    // Da questo livello lo slam include SEMPRE la corsia dove sta la folla: se
+    // il pattern della fase non la prevede, si sostituisce una delle sue
+    // corsie, quindi almeno una resta libera. Prima le tre corsie si
+    // accendevano a turno e chi restava fermo veniva preso una volta su tre,
+    // perciò i livelli alti si finivano senza mai spostarsi.
+    aimFromLevel: 3,
+
+    // Secondi in cui la folla non spara dopo uno slam incassato: il colpo non
+    // toglie solo soldati, butta giù la folla. Chi si sposta non lo prende mai;
+    // chi resta fermo perde folla e fuoco insieme, quindi lo scontro si
+    // allunga e gli slam arrivano più spesso: da soli fermare la folla non li
+    // fermava perché gli HP del boss muoiono in ~5 s, cioè 2-3 slam, e 2-3
+    // colpi al 30% non azzerano una folla grande (0,7^3 = 34% resta).
+    // 0,6 s è la misura scelta. A 1,0 s il verdetto era lo stesso (chi resta
+    // fermo perdeva 13/14 scontri), ma costava più caro a chi si muove: gli
+    // scontri di chi schiva l'85% si allungavano fino a +18% (Lv 1 +37%) e
+    // quelli di chi schiva la metà fino a +96%. A 0,6 s restano +4-12%
+    // (Lv 1 +32%) e +13-42%, con lo stesso esito per chi sta fermo.
+    stunSeconds: 0.6,
+
     // Danno moderato (30%, minimo 10) ma attacchi molto ravvicinati:
     // un solo errore è recuperabile; restare fermo per tutto lo scontro uccide.
     // Le fasi sotto possono sovrascrivere questi valori se necessario.
