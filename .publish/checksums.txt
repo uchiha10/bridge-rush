@@ -1,0 +1,3 @@
+d4d8ac98869aa25fd09fc33b62f5b47ea20ccae660464f1f3fb6b48aedc8aec4  docs/src/level.js
+788818283ecdfb7b435bddb4a0dc2e1aff792c76676fcbcc3db0bc27877279ba  docs/src/game.js
+afd5dc90c6557cd8ea10d0c31a68414fd763f2322868bcf084bbe585510342ab  docs/src/shrine.js
