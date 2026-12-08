@@ -1,0 +1,23 @@
+--- a/docs/src/level.js
++++ b/docs/src/level.js
+@@ -196,16 +256,19 @@
+     const relics = rollChoices(this.rng, CONFIG.shrines.choices);
+     // Nessuna reliquia disponibile: un santuario senza piedistalli non avrebbe
+     // senso (e `consume` non avrebbe nulla da dare).
+-    if (relics.length === 0) return;
++    if (relics.length === 0) return null;
+ 
+     const shrine = new Shrine(this.root, {
+       z,
+       width: CONFIG.bridge.deckWidth,
+       spread: CONFIG.shrines.spread,
+       relics,
++      // I piedistalli li aggiunge il generatore, uno per passo.
++      deferPedestals: true,
+     });
+ 
+     this.shrines.push(shrine);
++    return shrine;
+   }
+ 
+   /**
