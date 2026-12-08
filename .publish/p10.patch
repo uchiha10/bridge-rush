@@ -1,0 +1,38 @@
+--- a/docs/src/level.js
++++ b/docs/src/level.js
+@@ -156,6 +187,35 @@
+     });
+   }
+ 
++  /** Costruisce tutto subito: è il modo usato da test e strumenti. */
++  buildAll() {
++    this.buildNext(Infinity);
++  }
++
++  /**
++   * Costruisce i prossimi ostacoli entro un piccolo budget di tempo (almeno
++   * uno, così la costruzione finisce anche se un passo è lento).
++   *
++   * Il Game lo chiama una volta per frame: all'inizio del round non c'è più un
++   * solo frame con tutte le geometrie e le etichette del livello (era il calo
++   * di fps all'inizio di ogni round), ma tanti frame leggeri. I passi sono in
++   * ordine di z, quindi il pezzo di ponte davanti alla folla esiste subito.
++   * Restituisce true se resta ancora qualcosa da costruire.
++   */
++  buildNext(budgetMs = 3) {
++    if (this.built || !this.building) return false;
++
++    const start = performance.now();
++    do {
++      if (this.building.next().done) {
++        this.built = true;
++        return false;
++      }
++    } while (performance.now() - start < budgetMs);
++
++    return true;
++  }
++
+   addPanelPair(z, width, mode = 'normal', index = 0) {
+     const cfg = CONFIG.panels;
+     let leftOp;
