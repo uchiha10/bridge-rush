@@ -2,11 +2,16 @@
  * projectiles.js — Pool di proiettili.
  *
  * Tutti i proiettili vivono in UN SOLO InstancedMesh, creato una volta
- * all'avvio: durante la partita non si allocano oggetti e, soprattutto, i
- * colpi in volo costano una chiamata di disegno invece di una per proiettile.
- * Con 600 mesh separate (il tetto del pool) il telefono passava 600 chiamate
- * di disegno a ogni frame e gli fps scendevano a ~22 appena il pool si
- * riempiva; con l'InstancedMesh il disegno è uno solo e il gioco resta fluido.
+ * all'avvio: durante la partita non si allocano oggetti e i colpi in volo
+ * costano una chiamata di disegno invece di una per proiettile. Con 600 mesh
+ * separate (il tetto del pool) il telefono passava 600 chiamate di disegno a
+ * ogni frame e gli fps scendevano a ~22 appena il pool si riempiva.
+ *
+ * L'InstancedMesh da solo non basta: disegnava tutte e `poolSize` le istanze
+ * anche con pochi colpi in volo, quindi la scheda grafica lavorava 600 capsule
+ * (163.200 triangoli) per frame. Ora `count` è il numero di colpi davvero in
+ * volo e le istanze si scrivono in fila dallo slot 0 (vedi `update`), quindi il
+ * lavoro cresce con i colpi sparati e non con la dimensione del pool.
  */
 import * as THREE from '../vendor/three.module.js';
 
@@ -17,7 +22,9 @@ export class BulletPool {
     this.damage = config.bulletDamage;
 
     // Proiettile: capsula corta allineata all'asse Z (direzione di tiro).
-    const geometry = new THREE.CapsuleGeometry(0.125, 0.5, 4, 8);
+    // Pochi segmenti: a questa dimensione sullo schermo la sagoma non cambia,
+    // ma 600 colpi passano da 163.200 a 36.000 triangoli.
+    const geometry = new THREE.CapsuleGeometry(0.125, 0.5, 1, 6);
     geometry.rotateX(Math.PI / 2);
 
     const material = new THREE.MeshStandardMaterial({
@@ -28,12 +35,12 @@ export class BulletPool {
       metalness: 0,
     });
 
-    // Un solo oggetto da disegnare per tutti i colpi: `poolSize` istanze.
-    // Un proiettile spento resta nella sua istanza con scala 0, quindi non
-    // produce pixel ma nemmeno una chiamata di disegno in più.
+    // Un solo oggetto da disegnare per tutti i colpi: `poolSize` istanze, di
+    // cui `count` (aggiornato in `update`) sono quelle davvero disegnate.
     this.mesh = new THREE.InstancedMesh(geometry, material, config.poolSize);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; // i proiettili sono piccoli e velocissimi
+    this.mesh.count = 0;
     scene.add(this.mesh);
 
     // Unica fonte di verità per la posizione sono `x`/`y`/`z`: `life` e
@@ -41,15 +48,9 @@ export class BulletPool {
     this.items = [];
     this._matrix = new THREE.Matrix4();
     this._position = new THREE.Vector3();
-    this._hidden = new THREE.Vector3(0, 0, 0);
-    this._scale = new THREE.Vector3(1, 1, 1);
-    this._quaternion = new THREE.Quaternion();
-
     for (let i = 0; i < config.poolSize; i += 1) {
       this.items.push({ active: false, aimed: false, life: 0, x: 0, y: 0, z: 0 });
-      this.writeInstance(i, 0, 0, 0, false);
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
 
     this.cursor = 0;
     // Ultima lista di bersagli vista da `update`: serve al momento dello sparo
@@ -57,17 +58,10 @@ export class BulletPool {
     this.targets = [];
   }
 
-  /**
-   * Scrive la posa di un'istanza: posizione vera se il colpo è in volo, scala 0
-   * se è spento (l'istanza non produce pixel, ma il disegno resta uno solo).
-   */
-  writeInstance(index, x, y, z, visible) {
+  /** Scrive la posa di un'istanza disegnata (slot 0..count-1, scala 1). */
+  writeInstance(index, x, y, z) {
     this._position.set(x, y, z);
-    this._matrix.compose(
-      this._position,
-      this._quaternion,
-      visible ? this._scale : this._hidden
-    );
+    this._matrix.makeTranslation(this._position.x, this._position.y, this._position.z);
     this.mesh.setMatrixAt(index, this._matrix);
   }
 
@@ -86,12 +80,16 @@ export class BulletPool {
   /**
    * Riattiva un proiettile dal pool.
    *
-   * A cadenza piena (30 salve × 48 soldati) il pool gira in ~0,4 s, quindi il
-   * proiettile più vecchio viene riusato mentre è ancora in volo: senza
-   * accorgimenti si butta via proprio quello che sta per arrivare a un
-   * bersaglio lontano, accorciando la gittata utile da 54 a ~25 unità. Qui si
-   * ricicla prima un proiettile che non ha niente davanti (`aimsAtTarget`), e
-   * solo se sono tutti diretti a un bersaglio si torna al più vecchio.
+   * A cadenza piena il pool gira in meno di un secondo, quindi il proiettile
+   * più vecchio viene riusato mentre è ancora in volo: senza accorgimenti si
+   * butta via proprio quello che sta per arrivare a un bersaglio lontano,
+   * accorciando la gittata utile da 54 a ~25 unità. Qui si ricicla prima un
+   * proiettile che non ha niente davanti (`aimsAtTarget`), e solo se sono tutti
+   * diretti a un bersaglio si torna al più vecchio.
+   *
+   * La posa la scrive `update` (che impacchetta le istanze attive): lo sparo
+   * avviene prima dell'update nello stesso frame, quindi il colpo si vede
+   * subito.
    */
   spawn(x, y, z) {
     const index = this.pickSlot();
@@ -104,8 +102,6 @@ export class BulletPool {
     item.x = x;
     item.y = y;
     item.z = z;
-    this.writeInstance(index, x, y, z, true);
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -148,7 +144,10 @@ export class BulletPool {
   }
 
   /**
-   * Muove i proiettili e verifica le collisioni.
+   * Muove i proiettili, verifica le collisioni e impacchetta le istanze attive
+   * nelle prime `count` posizioni dell'InstancedMesh: quello che non è in volo
+   * non viene disegnato.
+   *
    * `targets` è un array riusato di { x, z, radius, active, hit(damage) }.
    * Il controllo usa il segmento percorso nel frame per non "bucare" i bersagli.
    */
@@ -158,10 +157,9 @@ export class BulletPool {
     // array, quindi basta tenerne il riferimento (niente copie per frame).
     this.targets = targets;
 
-    let moved = false;
+    let drawn = 0;
 
-    for (let index = 0; index < this.items.length; index += 1) {
-      const item = this.items[index];
+    for (const item of this.items) {
       if (!item.active) continue;
 
       const startZ = item.z;
@@ -186,24 +184,22 @@ export class BulletPool {
 
       if (consumed || item.life <= 0) {
         item.active = false;
-        this.writeInstance(index, item.x, item.y, item.z, false);
-      } else {
-        this.writeInstance(index, item.x, item.y, item.z, true);
+        continue;
       }
-      moved = true;
+
+      this.writeInstance(drawn, item.x, item.y, item.z);
+      drawn += 1;
     }
 
-    // Una sola scrittura della matrice delle istanze per frame.
-    if (moved) this.mesh.instanceMatrix.needsUpdate = true;
+    // Una sola scrittura della matrice delle istanze per frame, e solo se
+    // qualcosa è cambiato.
+    if (drawn !== this.mesh.count) this.mesh.count = drawn;
+    if (drawn > 0) this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /** Nasconde tutti i proiettili (nuovo livello / menu). */
   reset() {
-    for (let index = 0; index < this.items.length; index += 1) {
-      const item = this.items[index];
-      item.active = false;
-      this.writeInstance(index, item.x, item.y, item.z, false);
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    for (const item of this.items) item.active = false;
+    this.mesh.count = 0;
   }
 }

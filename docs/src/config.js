@@ -87,14 +87,16 @@ export const CONFIG = {
     poolSize: 600,
     rapidFireMultiplier: 2, // moltiplicatore del rateo con il bonus
     rapidFireDuration: 6, // secondi
-    // Tetto al rateo di fuoco: una salva per frame è il massimo che il gioco
-    // riesce a sparare (e il pool di proiettili è dimensionato per questo).
-    // Le reliquie di cadenza ai livelli alti chiedono centinaia di salve al
-    // secondo: oltre questo tetto il rateo non cresce più, né nel gioco né nei
-    // numeri (DPS, HP di boss e barili). Senza, gli HP crescevano su una
-    // cadenza che il motore non poteva consegnare e gli scontri si allungavano
-    // dal livello 39 in poi (fino a ~9 s invece di ~4,7-5,1).
-    maxVolleysPerSecond: 30,
+    // Tetto al rateo di fuoco: 24 salve al secondo. Con 30 il pool girava più
+    // spesso e il telefono faticava a tenere il frame; a 24 i colpi in volo
+    // restano gli stessi (il pool è pieno lo stesso) ma ne nascono meno, quindi
+    // c'è meno lavoro per frame. Le reliquie di cadenza ai livelli alti
+    // chiedono centinaia di salve al secondo: oltre questo tetto il rateo non
+    // cresce più, né nel gioco né nei numeri (DPS, HP di boss e barili). Senza,
+    // gli HP crescevano su una cadenza che il motore non poteva consegnare e
+    // gli scontri si allungavano dal livello 39 in poi (fino a ~9 s invece di
+    // ~4,7-5,1).
+    maxVolleysPerSecond: 24,
     // Danno di riporto: la parte di rateo che il motore non riesce a sparare
     // diventa danno per colpo (vedi `overflowDamage` in balance.js). Un rateo
     // richiesto R volte il tetto moltiplica il danno dei proiettili per
