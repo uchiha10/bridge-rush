@@ -1,0 +1,13 @@
+--- a/docs/src/shrine.js
++++ b/docs/src/shrine.js
+@@ -175,7 +187,9 @@
+    * alla X della folla, illumina il prescelto e avvia la dissolvenza.
+    */
+   consume(crowdX) {
+-    if (!this.active) return null;
++    // Piedistalli non ancora costruiti (costruzione diluita sui frame): il
++    // santuario resta da scegliere, come se la folla non fosse ancora arrivata.
++    if (!this.active || this.choices.length === 0) return null;
+ 
+     this.active = false;
+     this.hold = 0.45;
