@@ -1,0 +1,28 @@
+--- a/docs/src/shrine.js
++++ b/docs/src/shrine.js
+@@ -52,10 +53,21 @@
+     stripe.position.y = 0.05;
+     this.group.add(stripe);
+ 
+-    relics.forEach((relic, index) => {
+-      const x = (index - (relics.length - 1) / 2) * spread;
+-      this.choices.push(this.createPedestal(x, relic, index));
+-    });
++    if (!deferPedestals) {
++      relics.forEach((relic, index) => this.addPedestal(index));
++    }
++  }
++
++  /**
++   * Aggiunge il piedistallo `index` (cristallo, anello e cartelli).
++   *
++   * È separato dal costruttore perché ogni piedistallo crea i suoi canvas
++   * (tre o quattro etichette): il livello lo chiama un passo per frame, così
++   * all'inizio del round non ci sono tutti questi canvas in un solo frame.
++   */
++  addPedestal(index) {
++    const x = (index - (this.relics.length - 1) / 2) * this.spread;
++    this.choices.push(this.createPedestal(x, this.relics[index], index));
+   }
+ 
+   createPedestal(x, relic, index) {
