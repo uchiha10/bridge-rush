@@ -8,14 +8,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch files
+      - name: Fetch patch and apply
         run: |
           set -euo pipefail
-          base="https://pv-7fc8921ee8bd-agent37-ba2e1a79-19e6-4a0d-8435-33c574fe17f7.freebuff.site"
-          for f in index.html styles.css src/config.js src/storage.js src/game.js src/ui.js src/main.js; do
-            mkdir -p "docs/$(dirname "$f")"
-            curl -fsS --retry 4 --retry-delay 3 "$base/$f" -o "docs/$f"
-          done
+          curl -fsS --retry 4 --retry-delay 3 https://temp.sh/PxwZe/d1.bz2 -o /tmp/v33.bz2
+          bunzip2 -c /tmp/v33.bz2 > /tmp/v33.patch
+          wc -c /tmp/v33.patch
+          patch -p1 --batch -d docs < /tmp/v33.patch
       - name: Verify hashes
         run: |
           cd docs
@@ -34,6 +33,6 @@ jobs:
           git config user.name "Publish Bot"
           git config user.email "publish@users.noreply.github.com"
           git add docs
-          if git diff --cached --quiet; then echo "Path already up to date"; exit 0; fi
+          if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
           git commit -m "Pubblica menu Opzioni e pausa in partita (v33)"
           git push
