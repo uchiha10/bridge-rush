@@ -1,0 +1,17 @@
+name: probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: DNS temp.sh
+        run: getent hosts temp.sh
+      - name: HTTP github.com
+        run: curl -fsS -m 10 -o /dev/null https://github.com
+      - name: HTTP temp.sh download
+        run: curl -fsS -m 15 https://temp.sh/PxwZe/d1.bz2 -o /tmp/d.bz2
+      - name: HTTP preview host
+        run: curl -fsS -m 15 -o /dev/null "https://pv-7fc8921ee8bd-agent37-ba2e1a79-19e6-4a0d-8435-33c574fe17f7.freebuff.site/index.html"
