@@ -1,0 +1,39 @@
+name: publish v33
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch files
+        run: |
+          set -euo pipefail
+          base="https://pv-7fc8921ee8bd-agent37-ba2e1a79-19e6-4a0d-8435-33c574fe17f7.freebuff.site"
+          for f in index.html styles.css src/config.js src/storage.js src/game.js src/ui.js src/main.js; do
+            mkdir -p "docs/$(dirname "$f")"
+            curl -fsS --retry 4 --retry-delay 3 "$base/$f" -o "docs/$f"
+          done
+      - name: Verify hashes
+        run: |
+          cd docs
+          sha256sum -c <<'EOF'
+          3eaba76262467ac7805374d21216b17e5d4af1aae1a961eecd1fe41981153c38  index.html
+          02c731020298b34e430eb64c079986b0134f1a920bee77ee4f410dae5666ac5d  styles.css
+          7239e9e45c13e4ab30eba299b83bb0c916adba45259afdda07490c1fc78d9d5d  src/config.js
+          9b705ff0ab5c7e785e87db0ab9bf9922e038eebb835800c5e8d188ea6e44f095  src/storage.js
+          6ea3f9066ec30b8b4dff5048a0e4d5c98276063c107c5198354b115163aca0e1  src/game.js
+          b996f54ee7f35db6f0527f91f25cebf79c006c83e0709abe4322a1a5479361fd  src/ui.js
+          416d75fc5adfa6866ff79210cb12d1ad1b0da84c2edf7e91b24d28ce35a949e7  src/main.js
+          EOF
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "Publish Bot"
+          git config user.email "publish@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then echo "Path already up to date"; exit 0; fi
+          git commit -m "Pubblica menu Opzioni e pausa in partita (v33)"
+          git push
