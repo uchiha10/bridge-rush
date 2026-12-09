@@ -13,6 +13,11 @@ const ui = new UI({
   onRetry: () => game?.restart(),
   onNext: () => game?.nextLevel(),
   onToggleMute: () => game?.toggleMute(),
+  onQuality: (quality) => game?.setQuality(quality),
+  onExit: () => game?.exit(),
+  onBackToMenu: () => game?.backToMenu(),
+  onOptions: () => game?.openOptions(),
+  onCloseOptions: () => game?.closeOptions(),
 });
 
 try {

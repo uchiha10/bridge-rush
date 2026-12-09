@@ -7,6 +7,10 @@
  */
 const BEST_KEY = 'bridgeRush.best';
 const MUTED_KEY = 'bridgeRush.muted';
+const QUALITY_KEY = 'bridgeRush.quality';
+
+/** Livelli di qualità grafica accettati (le chiavi di CONFIG.graphics). */
+const QUALITY_LEVELS = ['low', 'medium', 'high'];
 
 const store = () => {
   try {
@@ -64,4 +68,14 @@ export function readMuted() {
 
 export function writeMuted(muted) {
   write(MUTED_KEY, muted ? '1' : '0');
+}
+
+/** Qualità grafica scelta nelle opzioni: 'high' se non c'è o non è valida. */
+export function readQuality() {
+  const value = read(QUALITY_KEY);
+  return QUALITY_LEVELS.includes(value) ? value : 'high';
+}
+
+export function writeQuality(quality) {
+  if (QUALITY_LEVELS.includes(quality)) write(QUALITY_KEY, quality);
 }

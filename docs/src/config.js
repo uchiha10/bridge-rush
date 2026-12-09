@@ -7,6 +7,18 @@
  */
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
+  /* Grafica (scelta nel menu Opzioni)                                   */
+  /* ------------------------------------------------------------------ */
+  graphics: {
+    // Tetto del pixel ratio, cioè quanti pixel veri si disegnano per ogni
+    // punto dello schermo. Bassa = 1 pixel per punto: la più leggera sui
+    // telefoni lenti. Media = 1,5. Alta = 2, nitida sui display "retina" ma
+    // più cara da disegnare. La scelta è una preferenza salvata (storage.js),
+    // quindi vale anche nei livelli successivi e alla partita dopo.
+    pixelRatio: { low: 1, medium: 1.5, high: 2 },
+  },
+
+  /* ------------------------------------------------------------------ */
   /* Ponte                                                               */
   /* ------------------------------------------------------------------ */
   bridge: {

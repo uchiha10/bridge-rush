@@ -14,7 +14,7 @@ import { Level } from './level.js';
 import { createWorld } from './world.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
-import { readBest, writeBest } from './storage.js';
+import { readBest, readQuality, writeBest, writeQuality } from './storage.js';
 import { crowdOutcome, formatOperation, panelOutcome } from './panels.js';
 import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
 import {
@@ -38,6 +38,8 @@ export class Game {
     // Audio procedurale: il contesto WebAudio nasce al primo gesto dell'utente
     // (vedi audio.js), quindi qui c'è solo lo stato.
     this.audio = new GameAudio();
+    // Qualità grafica scelta nel menu Opzioni (preferenza salvata).
+    this.quality = readQuality();
 
     /* ---------------------------- rendering --------------------------- */
     this.renderer = new THREE.WebGLRenderer({
@@ -45,7 +47,7 @@ export class Game {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.applyPixelRatio();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -63,6 +65,8 @@ export class Game {
     this.state = 'menu';
     this.levelNumber = 1;
     this.level = null;
+    // Stato da cui si è aperta la pausa con le Opzioni (null = si era nel menu).
+    this.optionsReturnState = null;
     // Statistiche e reliquie della run: azzerate a ogni nuova partita.
     this.run = createRunStats();
     this.relics = [];
@@ -111,8 +115,9 @@ export class Game {
     this.createLevel(1);
     this.crowd.reset(CONFIG.crowd.startCount);
     this.ui.setLevel(1);
-    // Preferenza audio e record salvati: si applicano subito al menu.
+    // Preferenze e record salvati: si applicano subito al menu.
     this.ui.setMuted(this.audio.muted);
+    this.ui.setQuality(this.quality);
     this.ui.setRecord(this.best);
     this.snapCamera();
 
@@ -623,6 +628,76 @@ export class Game {
     return muted;
   }
 
+  /** Tetto del pixel ratio secondo la qualità scelta (vedi CONFIG.graphics). */
+  applyPixelRatio() {
+    const cap = CONFIG.graphics.pixelRatio[this.quality] ?? 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+  }
+
+  /**
+   * Cambia la qualità grafica dalle opzioni: resta salvata per le partite
+   * dopo e si applica subito, senza ricaricare la pagina.
+   */
+  setQuality(quality) {
+    if (!(quality in CONFIG.graphics.pixelRatio)) return this.quality;
+    this.quality = quality;
+    writeQuality(quality);
+    this.applyPixelRatio();
+    this.resize();
+    this.ui.setQuality(quality);
+    return this.quality;
+  }
+
+  /**
+   * Apre le Opzioni dal menu o dal pulsante dell'HUD. Durante la partita il
+   * gioco va in pausa: nessun timer avanza (vedi update), quindi il boss non
+   * attacca e la folla non si muove mentre si cambia audio o grafica.
+   */
+  openOptions() {
+    const running = this.state === 'playing' || this.state === 'bossDefeated';
+    this.optionsReturnState = running ? this.state : null;
+    if (running) {
+      this.state = 'paused';
+      this.keyAxis = 0;
+    }
+    this.ui.openOptions({ fromGame: running });
+  }
+
+  /** Chiude le Opzioni: riprende la partita oppure torna al menu. */
+  closeOptions() {
+    if (this.optionsReturnState) {
+      this.state = this.optionsReturnState;
+      this.optionsReturnState = null;
+      this.ui.showScreen(null);
+    } else {
+      this.state = 'menu';
+      this.ui.showScreen('menu');
+    }
+  }
+
+  /**
+   * Esci dal gioco (pulsante delle opzioni). Il browser di solito non lascia
+   * chiudere la scheda a uno script: se `window.close()` non fa niente, si
+   * ferma il gioco e resta la schermata di congedo, da cui si può tornare al
+   * menu.
+   */
+  exit() {
+    try {
+      window.close();
+    } catch {
+      /* la chiusura è bloccata: si mostra la schermata di congedo */
+    }
+    this.state = 'exit';
+    this.ui.hideHint();
+    this.ui.showScreen('exit');
+  }
+
+  /** Dalla schermata di congedo al menu principale. */
+  backToMenu() {
+    this.state = 'menu';
+    this.ui.showScreen('menu');
+  }
+
   /**
    * Azzera la run: statistiche e reliquie tornano ai valori di partenza, e con
    * loro il caso peggiore del contatore (minimo di fps, massimo di proiettili),
@@ -716,7 +791,7 @@ export class Game {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.applyPixelRatio();
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();

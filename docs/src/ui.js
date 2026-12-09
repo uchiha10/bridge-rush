@@ -17,7 +17,7 @@ const PERF_WARN_FPS = 55;
 const PERF_HOT_FPS = 40;
 
 export class UI {
-  constructor({ onStart, onRetry, onNext, onToggleMute }) {
+  constructor({ onStart, onRetry, onNext, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
     this.overlay = document.getElementById('overlay');
     this.hud = document.getElementById('hud');
 
@@ -53,6 +53,12 @@ export class UI {
     this.defeatRecord = document.getElementById('defeat-record');
     this.muteButton = document.getElementById('btn-mute');
 
+    // Menu Opzioni: audio, qualità grafica e uscita dal gioco. I pulsanti
+    // parlano solo con il Game (preferenze salvate), la UI mostra lo stato.
+    this.audioOptionButton = document.getElementById('btn-audio-option');
+    this.qualityButtons = Array.from(document.querySelectorAll('[data-quality]'));
+    this.optionsBackButton = document.getElementById('btn-options-back');
+
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
     this.victorySoldiers = document.getElementById('victory-soldiers');
     this.victoryLevel = document.getElementById('victory-level');
@@ -65,6 +71,16 @@ export class UI {
     document.getElementById('btn-retry').addEventListener('click', () => onRetry?.());
     document.getElementById('btn-next').addEventListener('click', () => onNext?.());
     this.muteButton?.addEventListener('click', () => onToggleMute?.());
+
+    document.getElementById('btn-options')?.addEventListener('click', () => onOptions?.());
+    document.getElementById('btn-hud-options')?.addEventListener('click', () => onOptions?.());
+    this.optionsBackButton?.addEventListener('click', () => onCloseOptions?.());
+    document.getElementById('btn-exit')?.addEventListener('click', () => onExit?.());
+    document.getElementById('btn-reenter')?.addEventListener('click', () => onBackToMenu?.());
+    this.audioOptionButton?.addEventListener('click', () => onToggleMute?.());
+    for (const button of this.qualityButtons) {
+      button.addEventListener('click', () => onQuality?.(button.dataset.quality));
+    }
 
     this.lastLevel = null;
     this.lastCount = null;
@@ -234,6 +250,34 @@ export class UI {
     this.muteButton.classList.toggle('muted', off);
     this.muteButton.setAttribute('aria-pressed', String(off));
     this.muteButton.title = off ? 'Audio spento: tocca per attivarlo' : 'Audio acceso: tocca per spegnerlo';
+
+    // Stessa preferenza, scritta per esteso nel menu Opzioni.
+    if (this.audioOptionButton) {
+      this.audioOptionButton.textContent = off ? 'Spento 🔇' : 'Acceso 🔊';
+      this.audioOptionButton.classList.toggle('off', off);
+      this.audioOptionButton.setAttribute('aria-pressed', String(!off));
+    }
+  }
+
+  /** Qualità grafica: resta acceso il pulsante scelto nel menu Opzioni. */
+  setQuality(quality) {
+    for (const button of this.qualityButtons) {
+      const active = button.dataset.quality === quality;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  /**
+   * Apre le Opzioni. Durante la partita il gioco è in pausa (`fromGame`): il
+   * pulsante in fondo dice "Riprendi" invece di "Torna al menu", così non si
+   * esce dalla run per sbaglio.
+   */
+  openOptions({ fromGame = false } = {}) {
+    if (this.optionsBackButton) {
+      this.optionsBackButton.textContent = fromGame ? 'Riprendi la partita' : 'Torna al menu';
+    }
+    this.showScreen('options');
   }
 
   /** Record del livello più alto raggiunto (0 = nessuna run ancora). */

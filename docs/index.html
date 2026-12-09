@@ -17,6 +17,7 @@
         <div class="pill level">Livello <span id="level-value">1</span></div>
         <div class="hud-actions">
           <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
+          <button class="mute" id="btn-hud-options" type="button" aria-label="Opzioni" title="Opzioni">⚙</button>
           <button class="mute" id="btn-mute" type="button" aria-label="Audio" aria-pressed="false" title="Audio">🔊</button>
         </div>
       </div>
@@ -52,7 +53,41 @@
         <p class="tagline">Guida la folla lungo il ponte, moltiplica i soldati,<br />scegli le reliquie ai santuari e abbatti il boss finale.</p>
         <p class="record" id="record-line"></p>
         <button class="btn primary" id="btn-start" type="button">Tocca per iniziare</button>
+        <button class="btn ghost" id="btn-options" type="button">⚙ Opzioni</button>
         <p class="footnote">Trascina con il dito o con il mouse · frecce / A-D sulla tastiera</p>
+      </section>
+
+      <!-- Opzioni: audio, grafica, uscita dal gioco (prima di iniziare) -->
+      <section class="screen" data-screen="options">
+        <div class="card">
+          <p class="eyebrow">Opzioni</p>
+          <h2>Impostazioni</h2>
+          <div class="option">
+            <span class="option-label">Audio</span>
+            <button class="seg-btn" id="btn-audio-option" type="button" aria-pressed="true">Acceso 🔊</button>
+          </div>
+          <div class="option">
+            <span class="option-label">Grafica</span>
+            <div class="segmented">
+              <button class="seg-btn" data-quality="low" type="button" aria-pressed="false">Bassa</button>
+              <button class="seg-btn" data-quality="medium" type="button" aria-pressed="false">Media</button>
+              <button class="seg-btn" data-quality="high" type="button" aria-pressed="false">Alta</button>
+            </div>
+          </div>
+          <p class="tagline">Grafica bassa: meno pixel da disegnare, più fluida sui telefoni lenti. Alta: più nitida, più pesante.</p>
+          <button class="btn primary" id="btn-options-back" type="button">Torna al menu</button>
+          <button class="btn danger" id="btn-exit" type="button">Esci dal gioco</button>
+        </div>
+      </section>
+
+      <!-- Congedo: il browser di solito non lascia chiudere la scheda -->
+      <section class="screen" data-screen="exit">
+        <div class="card">
+          <p class="eyebrow">Bridge Rush</p>
+          <h2>Partita chiusa</h2>
+          <p class="tagline">Grazie per aver giocato. Puoi chiudere questa scheda dal browser.</p>
+          <button class="btn" id="btn-reenter" type="button">Torna al menu</button>
+        </div>
       </section>
 
       <section class="screen" data-screen="victory">
