@@ -14,9 +14,17 @@ import { Level } from './level.js';
 import { createWorld } from './world.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
-import { readBest, readQuality, writeBest, writeQuality } from './storage.js';
+import {
+  clearRun,
+  readBest,
+  readQuality,
+  readRun,
+  writeBest,
+  writeQuality,
+  writeRun,
+} from './storage.js';
 import { crowdOutcome, formatOperation, panelOutcome } from './panels.js';
-import { RARITIES, applyRelic, createRunStats, rollChoices } from './relics.js';
+import { RARITIES, RELICS, applyRelic, createRunStats, rollChoices } from './relics.js';
 import {
   carriedCrowd,
   fireDamage,
@@ -127,6 +135,8 @@ export class Game {
     this.ui.setMuted(this.audio.muted);
     this.ui.setQuality(this.quality);
     this.ui.setRecord(this.best);
+    // Una run salvata (scheda chiusa a metà) si riprende dal menu.
+    this.ui.setResume(readRun());
     this.snapCamera();
 
     this.tick = this.tick.bind(this);
@@ -536,6 +546,8 @@ export class Game {
   handleGameOver(cause = this.lastCause) {
     if (this.state !== 'playing') return;
     this.state = 'defeat';
+    // Game over = fine della run: niente più checkpoint da riprendere.
+    clearRun();
     // Se la folla muore durante uno slam, il telegrafo non deve restare a terra.
     this.level?.boss?.cancelAttack();
     this.ui.hideBoss();
@@ -614,6 +626,12 @@ export class Game {
     this.ui.showScreen(null);
     this.ui.showHint();
     this.snapCamera();
+    // Checkpoint della run: chiudendo la scheda si riparte da qui.
+    writeRun({
+      level: number,
+      crowd: this.crowd.count,
+      relics: this.relics.map((relic) => relic.id),
+    });
   }
 
   /**
@@ -704,6 +722,7 @@ export class Game {
   /** Dalla schermata di congedo al menu principale. */
   backToMenu() {
     this.state = 'menu';
+    this.ui.setResume(readRun());
     this.ui.showScreen('menu');
   }
 
@@ -721,6 +740,27 @@ export class Game {
   start() {
     this.resetRun();
     this.startLevel(1);
+  }
+
+  /**
+   * Riprende la run salvata: stesso livello, stessa folla di partenza e stesse
+   * reliquie. La scena non è quella di quando si è chiusa la scheda, quindi si
+   * ricomincia il livello dall'inizio (il checkpoint è quello di `startLevel`).
+   */
+  resume() {
+    const saved = readRun();
+    if (!saved) return false;
+
+    this.resetRun();
+    for (const id of saved.relics) {
+      const relic = RELICS.find((item) => item.id === id);
+      if (!relic) continue;
+      applyRelic(this.run, relic);
+      this.relics.push(relic);
+    }
+
+    this.startLevel(saved.level, saved.crowd);
+    return true;
   }
 
   restart() {

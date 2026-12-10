@@ -18,7 +18,7 @@ const PERF_WARN_FPS = 55;
 const PERF_HOT_FPS = 40;
 
 export class UI {
-  constructor({ onStart, onRetry, onNext, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
+  constructor({ onStart, onResume, onRetry, onNext, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
     this.overlay = document.getElementById('overlay');
     this.hud = document.getElementById('hud');
 
@@ -52,6 +52,9 @@ export class UI {
     // pulsante dell'HUD (preferenza salvata da audio.js).
     this.recordLine = document.getElementById('record-line');
     this.defeatRecord = document.getElementById('defeat-record');
+    // Riprendi: compare nel menu solo se c'è una run salvata (storage.js).
+    this.resumeButton = document.getElementById('btn-resume');
+    this.startButton = document.getElementById('btn-start');
     this.muteButton = document.getElementById('btn-mute');
 
     // Versione della build: una riga fissa nel menu, così sul telefono si vede
@@ -73,7 +76,8 @@ export class UI {
     this.defeatEyebrow = document.getElementById('defeat-eyebrow');
     this.defeatNote = document.getElementById('defeat-note');
 
-    document.getElementById('btn-start').addEventListener('click', () => onStart?.());
+    this.startButton?.addEventListener('click', () => onStart?.());
+    this.resumeButton?.addEventListener('click', () => onResume?.());
     document.getElementById('btn-retry').addEventListener('click', () => onRetry?.());
     document.getElementById('btn-next').addEventListener('click', () => onNext?.());
     this.muteButton?.addEventListener('click', () => onToggleMute?.());
@@ -284,6 +288,26 @@ export class UI {
       this.optionsBackButton.textContent = fromGame ? 'Riprendi la partita' : 'Torna al menu';
     }
     this.showScreen('options');
+  }
+
+  /**
+   * Pulsante "Riprendi": il livello e la folla con cui si riparte, oppure
+   * nascosto quando non c'è niente da riprendere (game over o run mai iniziata).
+   */
+  setResume(run) {
+    if (!this.resumeButton) return;
+    this.resumeButton.hidden = !run;
+
+    // Con una run salvata il pulsante grande smette di sembrare "inizia da
+    // zero": dice cosa fa davvero, e la ripresa sta accanto.
+    if (this.startButton) {
+      this.startButton.textContent = run ? 'Nuova partita' : 'Tocca per iniziare';
+    }
+
+    if (run) {
+      const soldiers = run.crowd === 1 ? 'soldato' : 'soldati';
+      this.resumeButton.textContent = `Riprendi · Lv ${run.level} · ${run.crowd} ${soldiers}`;
+    }
   }
 
   /** Record del livello più alto raggiunto (0 = nessuna run ancora). */

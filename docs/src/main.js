@@ -10,6 +10,7 @@ let game;
 
 const ui = new UI({
   onStart: () => game?.start(),
+  onResume: () => game?.resume(),
   onRetry: () => game?.restart(),
   onNext: () => game?.nextLevel(),
   onToggleMute: () => game?.toggleMute(),
@@ -33,4 +34,25 @@ try {
         <p class="tagline">Il browser non riesce a creare il contesto 3D.<br>Prova ad aggiornare il browser o ad abilitare l'accelerazione hardware.</p>
       </div>
     </div>`;
+}
+
+/*
+ * Gioco installato sul telefono: service worker (vedi docs/sw.js). Va prima in
+ * rete, quindi le modifiche si vedono subito anche in locale.
+ *
+ * La prima apertura dopo un deploy è ancora gestita dal vecchio service worker:
+ * quando quello nuovo prende il controllo si ricarica una volta sola, e solo nel
+ * menu. A metà livello la build nuova arriva alla prossima apertura.
+ */
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let updateSeen = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || updateSeen) return;
+    updateSeen = true;
+    if (game?.state === 'menu') location.reload();
+  });
+
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
 }

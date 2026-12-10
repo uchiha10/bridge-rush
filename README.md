@@ -18,6 +18,10 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   preferenza è salvata in `localStorage`, come il record del livello più alto (mostrato nel
   menu e nel game over, che ora dice anche DA COSA è morta la folla: barile, orda, slam o
   pannello).
+- La run si salva all'inizio di ogni livello (`localStorage`, `storage.js`): chiudendo la
+  scheda il menu offre "Riprendi" con lo stesso livello, la stessa folla di partenza e le
+  stesse reliquie; il game over la cancella e i dati rotti vengono scartati. La scena 3D non
+  si salva, quindi si ricomincia il livello dall'inizio, non a metà ponte.
 - I barili corazzati non si colpiscono da lontano (`barrels.armorDistance`): la corazza si
   apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
   sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo
@@ -74,8 +78,15 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
 Servito da GitHub Pages, che pubblica la cartella [`docs/`](docs). Apri il link e tocca
 "Tocca per iniziare". Sotto il menu compare la versione della build (`VERSION` in
-`docs/src/config.js`). Prima di pubblicare, `bun tools/bump-version.js` la alza di uno e
-stampa l'indirizzo con `?v=NN` da usare, così il telefono salta la cache.
+`docs/src/config.js`): `bun tools/bump-version.js` la alza di uno, alza anche la cache del
+service worker e stampa l'indirizzo `?v=NN` da usare.
+
+Il sito è installabile (`docs/manifest.webmanifest`, icone in `docs/icons/`): dal menu del
+browser, "Aggiungi a schermata Home" o "Installa". Il service worker (`docs/sw.js`) tiene
+una copia per l'offline ma chiede prima la rete, quindi pagina e moduli arrivano sempre
+dalla stessa build e un deploy nuovo si vede alla prima apertura. Quando il service worker
+nuovo prende il controllo la pagina si ricarica una volta sola, e solo nel menu: a metà
+livello la build nuova arriva alla prossima apertura. In locale funziona uguale.
 
 ## Avviarlo in locale
 
@@ -100,6 +111,7 @@ repo resta libera per script e build future.
 | Percorso | Contenuto |
 | --- | --- |
 | `docs/index.html`, `docs/styles.css` | Pagina e interfaccia (HUD, menu, vittoria, game over) |
+| `docs/manifest.webmanifest`, `docs/sw.js`, `docs/icons/` | Installazione sul telefono e cache offline legata alla versione |
 | `docs/src/main.js` | Bootstrap del gioco |
 | `docs/src/game.js`, `docs/src/level.js`, `docs/src/world.js` | Loop, livelli, ponte e ambiente |
 | `docs/src/crowd.js`, `docs/src/projectiles.js`, `docs/src/enemies.js` | Folla, proiettili, orde |
@@ -208,6 +220,9 @@ contatti siano coerenti e che due giri coincidano.
 ```sh
 bun test
 ```
+
+Su GitHub la stessa cosa parte a ogni push (`.github/workflows/test.yml`, azione "Test"):
+un commit con un test rotto diventa rosso nella pagina del commit, senza aprire il gioco.
 
 Coprono la matematica pura, senza DOM né 3D: `formatCompact` (999, 1.000, 999,7 k),
 `formatHpPercent` (etichette di barili e boss da 100% a 1%), `carriedCrowd` e `relicStartBonus`

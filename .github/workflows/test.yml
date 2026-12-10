@@ -1,0 +1,20 @@
+name: Test
+
+# A ogni push: `bun test` su GitHub, così un test rotto si vede subito nella
+# pagina del commit senza aprire il gioco. Non pubblica niente: Pages resta
+# legato a `main` (vedi README).
+on:
+  push:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: bun test
+        run: bun test
