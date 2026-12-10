@@ -34,6 +34,9 @@ import {
 } from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
 
+/** Secondi fra un checkpoint della run e il successivo (vedi `saveRun`). */
+const SAVE_SECONDS = 2;
+
 /** Secondi con la virgola e un decimale, per i popup dei bonus. */
 function formatSeconds(seconds) {
   return `${seconds.toFixed(1).replace('.', ',')}s`;
@@ -88,6 +91,8 @@ export class Game {
     this.elapsed = 0;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    // Secondi dall'ultimo checkpoint della run (vedi `saveRun`).
+    this.saveTimer = 0;
     // Secondi in cui la folla è a terra dopo uno slam: non spara (vedi
     // stunCrowd). Zero a ogni nuovo livello.
     this.stunTimer = 0;
@@ -285,6 +290,14 @@ export class Game {
     // HUD
     this.ui.setCount(crowd.count);
     this.ui.setProgress(crowd.position.z / this.stopZ);
+
+    // Checkpoint ogni pochi secondi: chiudendo la scheda si riparte dal punto
+    // raggiunto, non dal via del livello.
+    this.saveTimer += dt;
+    if (this.saveTimer >= SAVE_SECONDS) {
+      this.saveTimer = 0;
+      this.saveRun();
+    }
   }
 
   updateVictoryAnimation(dt) {
@@ -612,6 +625,7 @@ export class Game {
     this.speed = this.baseSpeed;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    this.saveTimer = 0;
     this.stunTimer = 0;
     this.victoryTimer = 0;
     this.state = 'playing';
@@ -627,10 +641,17 @@ export class Game {
     this.ui.showHint();
     this.snapCamera();
     // Checkpoint della run: chiudendo la scheda si riparte da qui.
+    this.saveRun();
+  }
+
+  /** Checkpoint: livello, folla, reliquie, scudi e punto del ponte. */
+  saveRun() {
     writeRun({
-      level: number,
+      level: this.levelNumber,
       crowd: this.crowd.count,
       relics: this.relics.map((relic) => relic.id),
+      z: this.crowd.position.z,
+      shield: this.run.shieldCharges,
     });
   }
 
@@ -743,9 +764,10 @@ export class Game {
   }
 
   /**
-   * Riprende la run salvata: stesso livello, stessa folla di partenza e stesse
-   * reliquie. La scena non è quella di quando si è chiusa la scheda, quindi si
-   * ricomincia il livello dall'inizio (il checkpoint è quello di `startLevel`).
+   * Riprende la run salvata: livello, folla, reliquie, scudi e punto del ponte
+   * del checkpoint. La scena 3D non c'è più, ma il livello si ricostruisce
+   * uguale (il seed viene dal numero), quindi gli ostacoli dietro la folla
+   * restano dietro.
    */
   resume() {
     const saved = readRun();
@@ -759,7 +781,20 @@ export class Game {
       this.relics.push(relic);
     }
 
+    // Gli scudi consumati restano consumati: le reliquie ne danno il massimo,
+    // il checkpoint dice quanti ne restavano.
+    if (saved.shield !== null) {
+      this.run.shieldCharges = Math.min(saved.shield, this.run.shieldCharges);
+    }
+
     this.startLevel(saved.level, saved.crowd);
+
+    // La folla riparte dal punto salvato. I trigger di pannelli, barili e
+    // santuari guardano il passaggio della folla, quindi quelli dietro non si
+    // riattivano: il primo update parte già oltre.
+    this.crowd.position.z = saved.z;
+    this.snapCamera();
+    this.saveRun();
     return true;
   }
 

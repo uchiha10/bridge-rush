@@ -18,10 +18,12 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   preferenza è salvata in `localStorage`, come il record del livello più alto (mostrato nel
   menu e nel game over, che ora dice anche DA COSA è morta la folla: barile, orda, slam o
   pannello).
-- La run si salva all'inizio di ogni livello (`localStorage`, `storage.js`): chiudendo la
-  scheda il menu offre "Riprendi" con lo stesso livello, la stessa folla di partenza e le
-  stesse reliquie; il game over la cancella e i dati rotti vengono scartati. La scena 3D non
-  si salva, quindi si ricomincia il livello dall'inizio, non a metà ponte.
+- La run si salva ogni pochi secondi (`localStorage`, `storage.js`): chiudendo la scheda il
+  menu offre "Riprendi" con lo stesso livello, la stessa folla, le stesse reliquie, gli
+  stessi scudi ancora carichi (quelli consumati non tornano) e lo stesso punto del ponte; il
+  game over la cancella e i dati rotti vengono scartati. La scena
+  3D non si salva: il livello si ricostruisce uguale (seed del numero) e la folla torna al
+  punto salvato, con pannelli, barili e santuari superati che restano dietro.
 - I barili corazzati non si colpiscono da lontano (`barrels.armorDistance`): la corazza si
   apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
   sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo
@@ -240,7 +242,11 @@ verifica che al tetto della folla i pannelli non sprecino la ricompensa: i solda
 eccesso diventano secondi di fuoco rapido (mai sotto il minimo), mentre le operazioni in
 perdita restano perdite. La stessa regola (`crowdOutcome`) copre i premi in soldati di
 barili e saccheggio, e un test controlla che pannelli e premi in soldati diano lo stesso
-esito. Un ultimo test
+esito. Un blocco gioca un pezzo di livello con `Game` headless e controlla che la ripresa
+torni allo stesso punto con la stessa folla e le stesse reliquie. Un blocco controlla l'installazione: campi del manifest, icone esistenti con
+la taglia dichiarata, ogni percorso citato da `index.html` e ogni file della
+shell del service worker (`SHELL` in `docs/sw.js`), così un file spostato non
+rompe l'icona o l'offline sul telefono in silenzio. Un ultimo test
 esegue la simulazione come processo separato e verifica l'output: niente NaN, durate
 positive, delta coerenti con le durate, sconfitte solo dove la folla può azzerarsi,
 margine dei barili senza segno (con il ritardo dichiarato quando è zero), capacità di

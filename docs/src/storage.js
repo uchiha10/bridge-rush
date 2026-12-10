@@ -64,9 +64,11 @@ export function writeBest(best) {
 }
 
 /**
- * Run in corso, come checkpoint di inizio livello: numero, folla con cui si è
- * partiti e reliquie raccolte. La scena 3D non si salva, quindi si riparte
- * dall'inizio del livello e non a metà ponte. null = nessuna run da riprendere.
+ * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
+ * 0 = via) e scudi ancora carichi (`shield`, null = salvataggio vecchio, che
+ * riparte con tutti quelli delle reliquie). La scena 3D non si salva: si
+ * ricostruisce il livello e si riporta la folla al punto salvato.
+ * null = nessuna run da riprendere.
  */
 export function readRun() {
   try {
@@ -81,15 +83,20 @@ export function readRun() {
     const relics = Array.isArray(raw.relics)
       ? raw.relics.filter((id) => typeof id === 'string')
       : [];
+    const savedZ = Number(raw.z);
+    const shields = Number(raw.shield);
+    // Scudi assenti (salvataggio vecchio) o impossibili: null, cioè le cariche
+    // piene delle reliquie.
+    const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
 
-    return { level, crowd, relics };
+    return { level, crowd, relics, z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0, shield };
   } catch {
     return null;
   }
 }
 
-export function writeRun({ level, crowd, relics = [] }) {
-  write(RUN_KEY, JSON.stringify({ level, crowd, relics }));
+export function writeRun({ level, crowd, relics = [], z = 0, shield = 0 }) {
+  write(RUN_KEY, JSON.stringify({ level, crowd, relics, z, shield }));
 }
 
 /** Run finita (game over o nuova partita): non c'è più niente da riprendere. */

@@ -1,0 +1,108 @@
+/**
+ * resume.test.js — La run riparte a metà ponte.
+ *
+ * Gioca un pezzo di livello con `Game` headless, poi crea un secondo gioco e
+ * riprende: livello, folla, reliquie e punto del ponte devono tornare come sono
+ * stati salvati, non dal via.
+ */
+import { beforeEach, describe, expect, test } from 'bun:test';
+import '../tools/dom-stub.js';
+import { Game } from '../docs/src/game.js';
+import { RELICS } from '../docs/src/relics.js';
+import { readRun } from '../docs/src/storage.js';
+
+const memory = new Map();
+globalThis.window.localStorage = {
+  getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+  setItem: (key, value) => memory.set(key, String(value)),
+  removeItem: (key) => memory.delete(key),
+};
+
+const canvas = document.createElement('canvas');
+const ui = new Proxy({}, { get: () => () => {} });
+const DT = 1 / 60;
+
+const newGame = () => new Game({ canvas, ui, headless: true });
+
+/** Gioco avviato con folla abbondante: arriva al checkpoint senza morire. */
+const started = () => {
+  const game = newGame();
+  game.start();
+  game.crowd.setCount(200);
+  return game;
+};
+
+/** Gioca `seconds` secondi, fermandosi se il livello finisce o la folla muore. */
+const play = (game, seconds) => {
+  for (let i = 0; i < Math.round(seconds / DT) && game.state === 'playing'; i += 1) {
+    game.update(DT);
+  }
+};
+
+beforeEach(() => memory.clear());
+
+describe('ripresa a metà ponte', () => {
+  test('folla, livello, reliquie e posizione tornano dal checkpoint', () => {
+    const game = started();
+    game.acquireRelic(RELICS[0]);
+    play(game, 8);
+
+    const saved = readRun();
+    expect(saved.z).toBeGreaterThan(10);
+
+    const resumed = newGame();
+    expect(resumed.resume()).toBe(true);
+
+    expect(resumed.state).toBe('playing');
+    expect(resumed.levelNumber).toBe(saved.level);
+    expect(resumed.crowd.count).toBe(saved.crowd);
+    expect(resumed.crowd.position.z).toBeCloseTo(saved.z, 5);
+    expect(resumed.relics.map((relic) => relic.id)).toEqual(saved.relics);
+  });
+
+  test('gli scudi consumati restano consumati', () => {
+    const game = started();
+    game.acquireRelic(RELICS.find((relic) => relic.id === 'aegis'));
+    expect(game.run.shieldCharges).toBe(2);
+
+    // Un colpo assorbito dallo scudo, poi il checkpoint ogni 2 s.
+    game.damageCrowd(5);
+    play(game, 3);
+
+    const saved = readRun();
+    expect(saved.shield).toBeLessThan(2);
+
+    const resumed = newGame();
+    resumed.resume();
+    expect(resumed.run.shieldCharges).toBe(saved.shield);
+  });
+
+  test('gli ostacoli già superati non si riattivano', () => {
+    const game = started();
+    play(game, 8);
+
+    const resumed = newGame();
+    resumed.resume();
+
+    // Un frame: se un pannello già passato si riattivasse, il conteggio
+    // cambierebbe subito.
+    const count = resumed.crowd.count;
+    resumed.update(DT);
+    expect(resumed.crowd.count).toBe(count);
+  });
+
+  test('il checkpoint si aggiorna mentre si avanza', () => {
+    const game = started();
+    play(game, 3);
+
+    const first = readRun().z;
+    play(game, 3);
+    expect(readRun().z).toBeGreaterThan(first);
+  });
+
+  test('senza run salvata non si riprende niente', () => {
+    const game = newGame();
+    expect(game.resume()).toBe(false);
+    expect(game.state).toBe('menu');
+  });
+});

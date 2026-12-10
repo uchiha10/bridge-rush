@@ -30,8 +30,24 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   });
 
   test('scritta e riletta torna identica', () => {
-    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'] });
-    expect(readRun()).toEqual({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'] });
+    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1 });
+    expect(readRun()).toEqual({
+      level: 8,
+      crowd: 42,
+      relics: ['aegis', 'aegis', 'scope'],
+      z: 137.5,
+      shield: 1,
+    });
+  });
+
+  test('i salvataggi vecchi ripartono dal via e con tutti gli scudi', () => {
+    memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 9, relics: [] }));
+    expect(readRun().z).toBe(0);
+    expect(readRun().shield).toBeNull();
+
+    memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 9, z: -3, shield: -1 }));
+    expect(readRun().z).toBe(0);
+    expect(readRun().shield).toBeNull();
   });
 
   test('game over o nuova partita la cancellano', () => {
@@ -50,6 +66,6 @@ describe('run salvata (checkpoint di inizio livello)', () => {
 
   test('le reliquie non-stringa si scartano, il resto resta', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 2, crowd: 7, relics: ['aegis', 3, null] }));
-    expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'] });
+    expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null });
   });
 });
