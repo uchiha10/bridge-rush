@@ -4,8 +4,8 @@
  * Esegue `tools/balance-sim.js` come processo separato (come lo lancia il
  * giocatore) e controlla che l'output sia coerente: niente NaN/Infinity,
  * durate positive, scontri persi solo dove la folla può davvero azzerarsi,
- * margini positivi e medie degli esponenti monotone. Se la simulazione si
- * rompe in silenzio, il test cade.
+ * margini positivi e medie degli esponenti crescenti a parità di sconfitte. Se
+ * la simulazione si rompe in silenzio, il test cade.
  */
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -167,10 +167,17 @@ describe('balance-sim: tabelle', () => {
       const means = parsed.map((match) => Number(match[offset]));
       const lost = parsed.map((match) => Number(match[offset + 1]));
 
+      // La media conta solo le vittorie: una sconfitta in più le cambia la base
+      // (13 scontri contro 12), quindi le due righe non sono confrontabili.
       for (let i = 1; i < means.length; i += 1) {
-        expect(means[i]).toBeGreaterThan(means[i - 1]);
         expect(lost[i]).toBeGreaterThanOrEqual(lost[i - 1]);
+        if (lost[i] !== lost[i - 1]) continue;
+        expect(means[i]).toBeGreaterThan(means[i - 1]);
       }
+
+      // Anche dove le sconfitte aumentano, dall'esponente più basso al più alto
+      // la durata media delle vittorie deve salire.
+      expect(means[means.length - 1]).toBeGreaterThan(means[0]);
     }
   });
 });
