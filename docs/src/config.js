@@ -5,6 +5,12 @@
  * valori dei pannelli, durate obiettivo di barili e boss, dimensione delle
  * orde. Modifica questi valori e ricarica la pagina: nessun altro file va toccato.
  */
+/**
+ * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
+ * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
+ */
+export const VERSION = 'v35';
+
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
   /* Grafica (scelta nel menu Opzioni)                                   */

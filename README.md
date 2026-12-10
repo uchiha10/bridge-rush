@@ -73,7 +73,9 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 **https://uchiha10.github.io/bridge-rush/**
 
 Servito da GitHub Pages, che pubblica la cartella [`docs/`](docs). Apri il link e tocca
-"Tocca per iniziare".
+"Tocca per iniziare". Sotto il menu compare la versione della build (`VERSION` in
+`docs/src/config.js`): alzala quando pubblichi e usa la stessa stringa nell'indirizzo
+(`?v=35`) per saltare la cache del telefono.
 
 ## Avviarlo in locale
 

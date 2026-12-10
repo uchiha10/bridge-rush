@@ -2,6 +2,7 @@
  * ui.js — Interfaccia DOM: HUD di gioco, boss bar, menu, vittoria, game over.
  * Il 3D non tocca mai il DOM: il Game chiama questi metodi.
  */
+import { VERSION } from './config.js';
 import { formatCompact } from './utils.js';
 
 /*
@@ -52,6 +53,11 @@ export class UI {
     this.recordLine = document.getElementById('record-line');
     this.defeatRecord = document.getElementById('defeat-record');
     this.muteButton = document.getElementById('btn-mute');
+
+    // Versione della build: una riga fissa nel menu, così sul telefono si vede
+    // subito quale pubblicazione si sta guardando.
+    this.versionLine = document.getElementById('version-line');
+    if (this.versionLine) this.versionLine.textContent = VERSION;
 
     // Menu Opzioni: audio, qualità grafica e uscita dal gioco. I pulsanti
     // parlano solo con il Game (preferenze salvate), la UI mostra lo stato.

@@ -448,6 +448,12 @@ body {
   color: rgba(219, 234, 254, 0.55);
 }
 
+/* Versione della build sotto il menu: si legge, non ruba l'occhio. */
+.version {
+  margin-top: 10px;
+  color: rgba(219, 234, 254, 0.38);
+}
+
 .btn {
   width: 100%;
   padding: 17px 24px;
