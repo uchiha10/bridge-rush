@@ -74,8 +74,8 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 
 Servito da GitHub Pages, che pubblica la cartella [`docs/`](docs). Apri il link e tocca
 "Tocca per iniziare". Sotto il menu compare la versione della build (`VERSION` in
-`docs/src/config.js`): alzala quando pubblichi e usa la stessa stringa nell'indirizzo
-(`?v=35`) per saltare la cache del telefono.
+`docs/src/config.js`). Prima di pubblicare, `bun tools/bump-version.js` la alza di uno e
+stampa l'indirizzo con `?v=NN` da usare, così il telefono salta la cache.
 
 ## Avviarlo in locale
 
@@ -112,6 +112,7 @@ repo resta libera per script e build future.
 | `tools/relic-curve.js` | Simulazione ripetibile della curva delle reliquie (`bun tools/relic-curve.js`) |
 | `tools/balance-sim.js` | Simulazione con orde e schivate, delta per livello (`bun tools/balance-sim.js`) |
 | `tools/playtest-bot.js` | Bot che gioca i livelli veri senza browser (`bun tools/playtest-bot.js --crash`) |
+| `tools/bump-version.js` | Alza la versione della build e stampa l'indirizzo da usare (`bun tools/bump-version.js`) |
 | `test/math.test.js` | Test della matematica pura (`bun test`) |
 
 ### Misurare la curva delle reliquie
