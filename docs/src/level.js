@@ -20,6 +20,7 @@ import {
   bossEngageOverflow,
   bossEngagePower,
   bossHpForLevel,
+  trampleLoss,
 } from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
 
@@ -402,13 +403,10 @@ export class Level {
 
       if (nearZ && nearX) {
         // Danno da contatto: una frazione della folla proporzionale agli HP
-        // rimasti (almeno 1 soldato). Un barile indebolito fa meno male, e uno
-        // intatto non azzera la run perché la frazione ha un tetto.
+        // rimasti (almeno 1 soldato), che cala con il livello (trampleLoss).
+        // Un barile indebolito fa meno male, e uno intatto non azzera la run.
         const ratio = barrel.hp / barrel.maxHp;
-        const lost = Math.max(
-          1,
-          Math.ceil(crowd.count * CONFIG.barrels.trampleFraction * ratio)
-        );
+        const lost = trampleLoss(crowd.count, ratio, this.number);
         barrel.destroy(false); // nessun bonus: è stato travolto
         game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${formatCompact(lost)}`, 'barile');
       }

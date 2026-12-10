@@ -239,6 +239,26 @@ export function barrelHpForCrowd(progress, power, crowd, level = 0, overflow = 1
 }
 
 /**
+ * Frazione di folla persa travolgendo un barile: quella base (`trampleFraction`)
+ * al livello 1, poi più piccola di `trampleFalloff` a ogni livello, con il
+ * pavimento `trampleFractionMin`. La folla cresce, quindi una frazione fissa
+ * toglieva centinaia di soldati in un colpo (129 su 350 al livello 14).
+ */
+export function trampleFraction(level = 1) {
+  const { trampleFraction: base, trampleFalloff, trampleFractionMin } = CONFIG.barrels;
+  return Math.max(trampleFractionMin, base * Math.pow(trampleFalloff, Math.max(1, level) - 1));
+}
+
+/**
+ * Soldati persi travolgendo un barile: frazione del livello sugli HP residui
+ * (`ratio` da 0 a 1), mai meno di un soldato. La usano `level.js` e la
+ * simulazione, così non possono divergere.
+ */
+export function trampleLoss(count, ratio, level = 1) {
+  return Math.max(1, Math.ceil(count * trampleFraction(level) * ratio));
+}
+
+/**
  * Premio di un barile, dato il sorteggio `roll` in [0, 1).
  *
  * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga più

@@ -21,9 +21,9 @@
  *  - i barili corazzati sono colpibili solo dentro `armorDistance`: il tempo
  *    utile è quello da lì al contatto, non tutto l'avvicinamento;
  *  - un barile travolto toglie una frazione di folla proporzionale agli HP
- *    residui (`trampleFraction` × HP rimasti / HP iniziali), come in
- *    `barrels.js`: il margine minimo stampato è quindi un dato che può
- *    arrivare a zero, e il "ritardo massimo" dice di quanto;
+ *    residui (`trampleLoss`, la stessa del gioco): il margine minimo stampato
+ *    è quindi un dato che può arrivare a zero, e il "ritardo massimo" dice di
+ *    quanto;
  *  - la folla di arrivo dipende quindi da pannelli e trascinamento, non dai
  *    pericoli: è la conclusione della simulazione, non un'ipotesi;
  *    un nemico che arriva tocca toglie 1 soldato;
@@ -66,6 +66,8 @@ import {
   fireDamage,
   firePower,
   shotsPerSecond,
+  trampleFraction,
+  trampleLoss,
   volleyInterval,
 } from '../docs/src/balance.js';
 import { applyOperation as applyPanelOperation } from '../docs/src/panels.js';
@@ -346,7 +348,13 @@ for (let level = 1; level <= levels; level += 1) {
     ) * stats.speedMul;
   const range = CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife;
 
-  const row = { level, power, start: startCrowd, stops: {} };
+  const row = {
+    level,
+    power,
+    start: startCrowd,
+    barrels: layout.events.filter((event) => event.kind === 'barrel').length,
+    stops: {},
+  };
 
   // Le reliquie si scelgono una volta per livello (miglior DPS) e sono uguali
   // per tutti gli scenari: i delta misurano la folla, non le scelte di build.
@@ -420,10 +428,7 @@ for (let level = 1; level <= levels; level += 1) {
           // barrels.js, quindi sparare durante l'avvicinamento conta.
           const remaining = Math.max(0, hp - dps * reachTime);
           const ratio = Math.min(1, remaining / Math.max(1, hp));
-          const lost = Math.max(
-            1,
-            Math.ceil(crowd * CONFIG.barrels.trampleFraction * ratio)
-          );
+          const lost = trampleLoss(crowd, ratio, row.level);
           crowd = Math.max(1, crowd - lost);
           losses.barrel += lost;
         }
@@ -767,6 +772,52 @@ console.log(
     // numeri negativi (il test li vieta come segnale di modello rotto).
     (margin.value < 0 ? ` · ritardo massimo ${fixed(-margin.value)} s` : '')
 );
+
+// Costo di UN contatto per livello: la riga aggregata non lo mostra quando il
+// modello abbatte tutti i barili prima del contatto. La folla è quella che
+// arriva al boss nello scenario attento.
+console.log(
+  '\nCosto di un contatto (barile intatto / già a metà HP) e caso peggiore, ' +
+    'folla al boss (attento)'
+);
+console.log(
+  [
+    pad('Lv', 3, true),
+    pad('folla', 7, true),
+    pad('frazione', 9, true),
+    pad('intatto', 9, true),
+    pad('metà', 9, true),
+    pad('barili', 7, true),
+    pad('max', 6, true),
+  ].join(' ')
+);
+
+/** Tutti i barili del livello travolti intatti, uno dopo l'altro. */
+const worstCase = (crowd, level, barrels) => {
+  let left = crowd;
+  let total = 0;
+  for (let i = 0; i < barrels && left > 1; i += 1) {
+    const lost = trampleLoss(left, 1, level);
+    total += lost;
+    left = Math.max(1, left - lost);
+  }
+  return total;
+};
+
+for (const row of rows) {
+  const crowd = Math.round(row.stops.attento.crowd);
+  console.log(
+    [
+      pad(row.level, 3, true),
+      pad(crowd, 7, true),
+      pad(fixed(trampleFraction(row.level), 3), 9, true),
+      pad(trampleLoss(crowd, 1, row.level), 9, true),
+      pad(trampleLoss(crowd, 0.5, row.level), 9, true),
+      pad(row.barrels, 7, true),
+      pad(worstCase(crowd, row.level, row.barrels), 6, true),
+    ].join(' ')
+  );
+}
 
 // Stessa cosa per le orde: rapporto minimo tra capacità di fuoco e nemici. Con
 // i numeri attuali il margine è ampio, quindi anche questo "0" è un dato.

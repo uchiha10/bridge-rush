@@ -32,7 +32,9 @@ function formatSeconds(seconds) {
 }
 
 export class Game {
-  constructor({ canvas, ui }) {
+  constructor({ canvas, ui, headless = false }) {
+    // `headless` (per `tools/playtest-bot.js`): stesso ciclo di gioco senza
+    // renderer, mondo 3D, input e HUD, così il bot gioca il codice vero.
     this.canvas = canvas;
     this.ui = ui;
     // Audio procedurale: il contesto WebAudio nasce al primo gesto dell'utente
@@ -42,21 +44,25 @@ export class Game {
     this.quality = readQuality();
 
     /* ---------------------------- rendering --------------------------- */
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
-    this.applyPixelRatio();
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer = headless
+      ? null
+      : new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          powerPreference: 'high-performance',
+        });
+    if (this.renderer) {
+      this.applyPixelRatio();
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.05;
+    }
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 420);
 
     /* ------------------------------ mondo ----------------------------- */
-    createWorld(this.scene);
+    if (!headless) createWorld(this.scene);
     this.crowd = new Crowd(this.scene);
     this.bullets = new BulletPool(this.scene, CONFIG.combat);
     this.effects = new Effects(this.scene);
@@ -92,24 +98,26 @@ export class Game {
     this._perfFrames = 0;
 
     /* ------------------------------ input ----------------------------- */
-    new DragInput(canvas, {
-      onDrag: (deltaX) => this.drag(deltaX),
-      onDragStart: () => this.ui.hideHint(),
-    });
-
     // Tastiera (desktop): le frecce e A/D spostano la folla. `onAnyKey` sblocca
     // l'audio, che i browser tengono chiuso finché non c'è un gesto.
     this.keyAxis = 0;
-    new KeyInput({
-      onAxis: (axis) => {
-        this.keyAxis = axis;
-      },
-      onAnyKey: () => this.audio.unlock(),
-    });
-    canvas.addEventListener('pointerdown', () => this.audio.unlock());
+    if (!headless) {
+      new DragInput(canvas, {
+        onDrag: (deltaX) => this.drag(deltaX),
+        onDragStart: () => this.ui.hideHint(),
+      });
 
-    window.addEventListener('resize', () => this.resize());
-    this.resize();
+      new KeyInput({
+        onAxis: (axis) => {
+          this.keyAxis = axis;
+        },
+        onAnyKey: () => this.audio.unlock(),
+      });
+      canvas.addEventListener('pointerdown', () => this.audio.unlock());
+
+      window.addEventListener('resize', () => this.resize());
+      this.resize();
+    }
 
     // Livello "vetrina" dietro il menu (createLevel imposta anche stopZ).
     this.createLevel(1);
@@ -122,7 +130,7 @@ export class Game {
     this.snapCamera();
 
     this.tick = this.tick.bind(this);
-    requestAnimationFrame(this.tick);
+    if (!headless) requestAnimationFrame(this.tick);
   }
 
   /* ------------------------------------------------------------------ */
@@ -630,6 +638,7 @@ export class Game {
 
   /** Tetto del pixel ratio secondo la qualità scelta (vedi CONFIG.graphics). */
   applyPixelRatio() {
+    if (!this.renderer) return;
     const cap = CONFIG.graphics.pixelRatio[this.quality] ?? 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
   }
@@ -788,6 +797,7 @@ export class Game {
   }
 
   resize() {
+    if (!this.renderer) return;
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
 

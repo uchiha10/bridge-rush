@@ -20,6 +20,8 @@ import {
   referenceCrowd,
   relicStartBonus,
   shotsPerSecond,
+  trampleFraction,
+  trampleLoss,
 } from '../docs/src/balance.js';
 import {
   applyOperation,
@@ -125,6 +127,32 @@ describe('barrelHp', () => {
 
   test('cresce lungo il ponte', () => {
     expect(barrelHp(1, 1)).toBeGreaterThan(barrelHp(0, 1));
+  });
+});
+
+describe('trampleFraction e trampleLoss (barili travolti)', () => {
+  const { trampleFraction: base, trampleFalloff, trampleFractionMin } = CONFIG.barrels;
+
+  test('il livello 1 resta alla frazione base', () => {
+    expect(trampleFraction(1)).toBe(base);
+    expect(trampleLoss(20, 1, 1)).toBe(Math.ceil(20 * base));
+  });
+
+  test('cala con il livello, senza scendere sotto il pavimento', () => {
+    // Appena sotto la base la curva è quella del config; molto più avanti il
+    // pavimento la ferma.
+    expect(trampleFraction(2)).toBeCloseTo(base * trampleFalloff);
+    expect(trampleFraction(14)).toBeLessThan(trampleFraction(10));
+    expect(trampleFraction(1e6)).toBe(trampleFractionMin);
+  });
+
+  test('a parità di HP residui il contatto ai livelli alti costa meno', () => {
+    const level = 14;
+    expect(trampleLoss(350, 1, level)).toBeLessThan(trampleLoss(350, 1, 1));
+    // Un barile già consumato fa meno male di uno intatto, a ogni livello.
+    expect(trampleLoss(350, 0.5, level)).toBeLessThan(trampleLoss(350, 1, level));
+    // Anche con una folla da un soldato il contatto non è gratis.
+    expect(trampleLoss(1, 0.1, 50)).toBe(1);
   });
 });
 

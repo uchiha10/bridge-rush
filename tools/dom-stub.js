@@ -28,6 +28,11 @@ class StubContext {
     return { width: String(text).length * size * 0.58 };
   }
 
+  // Gradienti degli sprite di barili e folla: nessun pixel, solo le API.
+  createRadialGradient() {
+    return { addColorStop() {} };
+  }
+
   clearRect() {}
   fillRect() {}
   fillText() {}
@@ -61,4 +66,10 @@ if (typeof globalThis.document === 'undefined') {
     createElement: (tag) =>
       String(tag).toLowerCase() === 'canvas' ? new StubCanvas() : { style: {} },
   };
+}
+
+// `Game` e `storage.js` leggono `window` (localStorage, WebAudio, input). In un
+// ambiente senza DOM basta che l'oggetto esista: tutto il resto è opzionale.
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = {};
 }

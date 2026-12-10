@@ -4,12 +4,15 @@
  * Esegue `tools/balance-sim.js` come processo separato (come lo lancia il
  * giocatore) e controlla che l'output sia coerente: niente NaN/Infinity,
  * durate positive, scontri persi solo dove la folla può davvero azzerarsi,
- * margini positivi e medie degli esponenti crescenti a parità di sconfitte. Se
- * la simulazione si rompe in silenzio, il test cade.
+ * margini positivi, medie degli esponenti crescenti a parità di sconfitte e
+ * curva del costo di un contatto con i barili. Se la simulazione si rompe in
+ * silenzio, il test cade.
  */
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { CONFIG } from '../docs/src/config.js';
+import { trampleFraction } from '../docs/src/balance.js';
 
 const root = join(import.meta.dir, '..');
 const tool = join(root, 'tools', 'balance-sim.js');
@@ -40,6 +43,11 @@ const DURATION_ROW =
   /^\s*(\d+)\s+(\d+\.\d+)\s+(\d+\.\d+)\s+([+-]\d+\.\d+%)\s+(?:perso (\d{1,3})%|(\d+\.\d+))\s+([+-]\d+\.\d+%|—)\s*$/gm;
 
 // hpExp e le tre medie delle vittorie, con tra parentesi gli scontri persi.
+// Lv, folla al boss, frazione di folla persa, perdite a barile intatto e a
+// metà HP, barili del livello e caso peggiore.
+const CONTACT_ROW =
+  /^\s*(\d+)\s+(\d+)\s+(0\.\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/gm;
+
 const EXPONENT_ROW =
   /^\s*(0\.80|0\.85|0\.90|1\.00)\s+(\d+\.\d+) \((\d+)\)\s+(\d+\.\d+) \((\d+)\)\s+(\d+\.\d+) \((\d+)\)\s*$/gm;
 
@@ -155,6 +163,51 @@ describe('balance-sim: tabelle', () => {
     expect(Number(barrels[1])).toBeGreaterThanOrEqual(0);
     if (delay) expect(Number(delay[1])).toBeGreaterThan(0);
     expect(Number(hordes[1])).toBeGreaterThanOrEqual(1);
+  });
+
+  test('costo di un contatto: frazione in calo, pavimento e perdite coerenti', () => {
+    const parsed = rows(out, CONTACT_ROW);
+    expect(parsed).toHaveLength(levels);
+    expect(parsed.map((match) => Number(match[1]))).toEqual(
+      Array.from({ length: levels }, (_, i) => i + 1)
+    );
+
+    const { trampleFractionMin: floor } = CONFIG.barrels;
+    const rates = parsed.map((match) => Number(match[3]));
+
+    for (const [index, rate] of rates.entries()) {
+      // La frazione stampata è quella della regola condivisa col gioco, e non
+      // scende mai sotto il pavimento del config.
+      expect(rate).toBeCloseTo(trampleFraction(index + 1), 3);
+      expect(rate).toBeGreaterThanOrEqual(floor - 0.0005);
+      if (index > 0) expect(rate).toBeLessThanOrEqual(rates[index - 1]);
+    }
+    // Cala davvero lungo la run, non resta ferma sopra il pavimento.
+    expect(rates[0]).toBeGreaterThan(rates[rates.length - 1]);
+
+    for (const [, , crowd, fraction, intact, half, count, max] of parsed) {
+      const soldiers = Number(crowd);
+      const share = Number(fraction);
+      const barrels = Number(count);
+      // Le perdite seguono la folla: barile intatto e a metà HP, con ±1
+      // soldato per l'arrotondamento della frazione a 3 decimali.
+      const lost = (left, ratio) => Math.max(1, Math.ceil(left * share * ratio));
+      expect(Math.abs(Number(intact) - lost(soldiers, 1))).toBeLessThanOrEqual(1);
+      expect(Math.abs(Number(half) - lost(soldiers, 0.5))).toBeLessThanOrEqual(1);
+      expect(Number(half)).toBeLessThanOrEqual(Number(intact));
+
+      // Caso peggiore: tutti i barili intatti in fila, con la folla che cala.
+      expect(barrels).toBeGreaterThan(0);
+      let left = soldiers;
+      let worst = 0;
+      for (let i = 0; i < barrels && left > 1; i += 1) {
+        const take = lost(left, 1);
+        worst += take;
+        left -= take;
+      }
+      expect(Number(max)).toBeGreaterThanOrEqual(Number(intact));
+      expect(Math.abs(Number(max) - worst)).toBeLessThanOrEqual(barrels);
+    }
   });
 
   test('le medie degli esponenti crescono con l’esponente', () => {

@@ -223,6 +223,12 @@ export const CONFIG = {
     // contatto azzerava la run. Così sparare serve anche quando il contatto è
     // inevitabile, e un contatto non è più un tutto-o-niente.
     trampleFraction: 0.3,
+    // La folla cresce con i livelli, la frazione fissa no: al 14 due contatti
+    // toglievano 129 soldati su 350. Dal livello 2 la frazione cala di
+    // `trampleFalloff` per livello, fino al pavimento `trampleFractionMin`
+    // (un contatto non diventa mai gratis). Il livello 1 resta al 30%.
+    trampleFalloff: 0.92,
+    trampleFractionMin: 0.12,
     // Barili corazzati: non si possono colpire da lontano, la corazza si apre
     // solo a questa distanza dalla folla. Diventano un ostacolo da schivare
     // oppure da finire negli ultimi secondi: la finestra utile va da qui al

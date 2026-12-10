@@ -22,8 +22,10 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
   sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo
   sopra il barile dice il bonus (croce = soldati, saetta = fuoco rapido, gemma = reliquia)
-  e travolgere un barile costa una frazione di folla proporzionale agli HP che gli restano:
-  sparargli prima del contatto riduce il danno.
+  e travolgere un barile costa una frazione di folla proporzionale agli HP che gli restano
+  (calcolata da `trampleLoss`): sparargli prima del contatto riduce il danno, e la frazione
+  cala con il livello (`trampleFalloff`, pavimento `trampleFractionMin`); il livello 1 resta
+  al 30%.
 - Le leggendarie dei santuari si pagano: il cartello mostra `PATTO −25% FOLLA` e il prezzo
   si paga subito (`shrines.pactCost`), senza mai azzerare la folla.
 - Dopo ogni slam il core del boss scivola verso la corsia appena colpita
@@ -107,6 +109,7 @@ repo resta libera per script e build future.
 | `server.js` | Server statico locale su `docs/` |
 | `tools/relic-curve.js` | Simulazione ripetibile della curva delle reliquie (`bun tools/relic-curve.js`) |
 | `tools/balance-sim.js` | Simulazione con orde e schivate, delta per livello (`bun tools/balance-sim.js`) |
+| `tools/playtest-bot.js` | Bot che gioca i livelli veri senza browser (`bun tools/playtest-bot.js --crash`) |
 | `test/math.test.js` | Test della matematica pura (`bun test`) |
 
 ### Misurare la curva delle reliquie
@@ -155,10 +158,14 @@ all'ingaggio con la potenza corrente (reliquie del livello comprese, come fa
 (Δ entro ±0,7%), nessuno muore prima del primo slam e il core incassa 34-81 salve. Il
 tetto degli HP (`bossHpMax`, 500 M) limita gli HP di progetto ma non il pavimento: fino
 al livello 36 non viene toccato (416 M), poi il pavimento lo supera (5,4 G al 50) e la
-durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione stampa i soldati persi e il
-margine minimo (secondi di fuoco per i barili, capacità di fuoco rispetto ai nemici per le
-orde). Per i barili il tempo utile parte dall'apertura della corazza, non dal raggio dei
-proiettili, e un contatto costa una frazione di folla proporzionale agli HP residui: il
+durata minima resta valida. Barili e orde non hanno un asse di scenario: la simulazione
+stampa i soldati persi e il margine minimo (secondi di fuoco per i barili, capacità di
+fuoco rispetto ai nemici per le orde). Stampa anche "Costo di un contatto": frazione e
+soldati persi per livello con un barile intatto e con uno a metà HP, più la colonna `max`,
+cioè tutti i barili del livello travolti intatti in fila con la folla dell'attento (un
+calcolo, non un giro giocato). Per i barili il tempo utile parte dall'apertura della
+corazza, non dal raggio dei proiettili, e un contatto costa una frazione di folla
+proporzionale agli HP residui: il
 margine può quindi arrivare a zero (con il "ritardo massimo" al contatto) e le perdite
 compaiono nei livelli dove la folla non fa in tempo. La simulazione non schiva i barili,
 quindi resta il caso peggiore: in partita si può passare dall'altra parte. Le scelte casuali
@@ -168,6 +175,30 @@ scenari con il delta rispetto al teorico, gli scontri persi (se la folla si azze
 che il boss cada la riga dice `perso` con gli HP che restavano, invece di una durata
 finta), e la durata media delle vittorie al variare di `hpPowerExponent` (o `--hp`)
 sulle stesse folle di arrivo.
+
+### Giocare un giro col bot
+
+```sh
+bun tools/playtest-bot.js                 # barili schivati
+bun tools/playtest-bot.js --crash         # travolge i barili apposta
+bun tools/playtest-bot.js --levels=20 --seed=7
+```
+
+Gioca i livelli veri senza browser: istanzia `Game` in modalità `headless`
+(vedi `game.js`), quindi gira lo stesso ciclo di gioco del browser senza
+renderer, mondo 3D, input, audio e HUD, che non toccano i numeri. Non ricopia
+`updatePlaying`, così non può divergere in silenzio. Stampa per livello folla iniziale e
+finale, folla e HP del boss, durata dello scontro, contatti con i barili (con la
+folla e i soldati persi di ognuno), perdite da orde e da slam, ed esito.
+
+Il bot prende sempre il lato migliore del pannello, schiva le corsie dello slam
+e passa al centro dei santuari. Il caso è seedato (`--seed`), quindi due giri
+con gli stessi argomenti danno gli stessi numeri. Con `--crash` il bot resta
+fuori dalla linea di tiro e si sposta sul barile solo negli ultimi metri, così
+il barile arriva vivo al contatto e il suo costo si misura anche ai primi
+livelli, dove puntarlo da lontano lo faceva abbattere dal fuoco.
+`test/playtest-bot.test.js` esegue il bot e controlla che il giro finisca, che i
+contatti siano coerenti e che due giri coincidano.
 
 ### Test
 
