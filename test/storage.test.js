@@ -8,8 +8,10 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import {
   clearLastError,
   clearRun,
+  compactStack,
   readLastError,
   readRun,
+  shortenPaths,
   writeLastError,
   writeRun,
 } from '../docs/src/storage.js';
@@ -98,9 +100,152 @@ describe('ultimo errore salvato', () => {
     expect(readLastError()).toBeNull();
   });
 
-  test('un testo lunghissimo si taglia, non riempie lo storage', () => {
+  test('una riga lunghissima si taglia, non riempie lo storage', () => {
     writeLastError('x'.repeat(10000));
-    expect(readLastError().length).toBe(4000);
+    // Tutto lo spazio del pannello: 13 × 34 - 1, senza riga di conteggio.
+    expect(readLastError()).toBe(`${'x'.repeat(441)}…`);
+  });
+
+  test('con tante righe tiene le prime e dice quante ne restano fuori', () => {
+    const righe = [
+      'Error: inizio',
+      ...Array.from({ length: 99 }, (_, i) => `    at frame${i} (game.js:${i}:1)`),
+    ];
+    writeLastError(righe.join('\n'));
+
+    const text = readLastError();
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('Error: inizio');
+    // Una riga di messaggio, undici di stack e quella del conteggio: 13 righe
+    // di pannello, quindi 88 delle 100 restano fuori.
+    expect(lines).toHaveLength(13);
+    expect(lines[12]).toBe('  … altre 88 righe');
+  });
+
+  test('un testo senza stack resta com’è', () => {
+    const corto = 'Bridge Rush v44\n\nError: rotto';
+    writeLastError(corto);
+    expect(readLastError()).toBe(corto);
+  });
+
+  test('i percorsi dello stack perdono l’origine della pagina', () => {
+    const riga = '    at Game.volley (http://127.0.0.1:5189/src/game.js:301:13)';
+    expect(shortenPaths(riga, 'http://127.0.0.1:5189/')).toBe(
+      '    at Game.volley (./src/game.js:301:13)'
+    );
+
+    // Il sito pubblicato vive sotto /bridge-rush/.
+    const sito = '    at Game.volley (https://uchiha10.github.io/bridge-rush/src/game.js:301:13)';
+    expect(shortenPaths(sito, 'https://uchiha10.github.io/bridge-rush/')).toBe(
+      '    at Game.volley (./src/game.js:301:13)'
+    );
+
+    // Un altro sito non si tocca, e senza origine nota il testo resta com'è.
+    expect(shortenPaths('    at f (https://cdn.example.com/x.js:1:1)', 'http://127.0.0.1:5189/')).toBe(
+      '    at f (https://cdn.example.com/x.js:1:1)'
+    );
+    expect(shortenPaths('Error: x', '')).toBe('Error: x');
+  });
+
+  test('il testo scritto ha i percorsi corti e le righe compatte', () => {
+    globalThis.location = { origin: 'https://uchiha10.github.io', pathname: '/bridge-rush/' };
+    try {
+      writeLastError(
+        'Bridge Rush v44\n\nError: rotto\n    at f (https://uchiha10.github.io/bridge-rush/src/game.js:7:2)'
+      );
+      expect(readLastError()).toContain('\nf ./src/game.js:7:2');
+    } finally {
+      delete globalThis.location;
+    }
+  });
+
+  test('le righe di stack stanno in 34 caratteri, senza andare a capo', () => {
+    const righe = compactStack(
+      [
+        '    at Game.volley (./src/game.js:301:13)',
+        '    at ric (<anonymous>:1:183)',
+        '    at unaFunzioneConNomeLunghissimo (src/game.js:12:3)',
+        '    at altraFunzione (src/un-file-con-un-nome-lunghissimo.js:123:45)',
+        'Error: il resto non si tocca',
+      ].join('\n')
+    ).split('\n');
+
+    expect(righe[0]).toBe('Game.volley ./src/game.js:301:13');
+    expect(righe[1]).toBe('ric <anonymous>:1:183');
+    // Funzione lunga: resta la posizione, che dice dove si è rotto.
+    expect(righe[2]).toBe('src/game.js:12:3');
+    // Troppo lunga anche la posizione: si taglia.
+    expect(righe[3]).toBe('altraFunzione src/un-file-con-un-…');
+    expect(righe[4]).toBe('Error: il resto non si tocca');
+
+    for (const riga of righe) expect(riga.length).toBeLessThanOrEqual(34);
+  });
+
+  test('il messaggio lungo resta intero e si accorcia lo stack', () => {
+    const messaggio = `Error: ${'x'.repeat(100)}`;
+    writeLastError(
+      [
+        'Bridge Rush v44',
+        '',
+        messaggio,
+        ...Array.from({ length: 20 }, (_, i) => `    at frame${i} (game.js:${i}:1)`),
+      ].join('\n')
+    );
+
+    const lines = readLastError().split('\n');
+    expect(lines[2]).toBe(messaggio);
+    // Una riga di versione, una vuota, quattro del messaggio, sei di stack e
+    // quella del conteggio: 13 righe di pannello.
+    expect(lines).toHaveLength(10);
+    expect(lines[9]).toBe('  … altre 14 righe');
+  });
+
+  test('il testo restituito è quello salvato, cioè quello da mostrare', () => {
+    const mostrato = writeLastError(
+      `Bridge Rush v44\n\nError: ${'x'.repeat(40)}\n    at f (src/game.js:7:2)`
+    );
+    expect(mostrato).toBe(readLastError());
+    expect(mostrato).toContain(`Error: ${'x'.repeat(40)}`);
+    expect(mostrato).toContain('\nf src/game.js:7:2');
+  });
+
+  test('le righe di Safari su iPhone diventano corte come su Android', () => {
+    const righe = compactStack(
+      [
+        'global code@./src/game.js:1:1',
+        'Game.passo0@./src/game.js:300:13',
+        '@./src/game.js:1:1',
+        'unaFunzioneConNomeLunghissimo@./src/game.js:12:3',
+        'Error: scrivi a me@example.com',
+      ].join('\n')
+    ).split('\n');
+
+    expect(righe[0]).toBe('global code ./src/game.js:1:1');
+    expect(righe[1]).toBe('Game.passo0 ./src/game.js:300:13');
+    expect(righe[2]).toBe('./src/game.js:1:1');
+    // Funzione lunga: resta la posizione.
+    expect(righe[3]).toBe('./src/game.js:12:3');
+    // Un indirizzo nel messaggio non è una riga di stack.
+    expect(righe[4]).toBe('Error: scrivi a me@example.com');
+
+    for (const riga of righe.slice(0, 4)) expect(riga.length).toBeLessThanOrEqual(34);
+  });
+
+  test('su iPhone il testo salvato ha lo stack corto anche con l’indirizzo intero', () => {
+    globalThis.location = { origin: 'https://uchiha10.github.io', pathname: '/bridge-rush/' };
+    try {
+      writeLastError(
+        [
+          'Bridge Rush v44',
+          '',
+          'TypeError: rotto',
+          'global code@https://uchiha10.github.io/bridge-rush/src/game.js:1:1',
+        ].join('\n')
+      );
+      expect(readLastError()).toContain('\nglobal code ./src/game.js:1:1');
+    } finally {
+      delete globalThis.location;
+    }
   });
 
   test('si cancella quando non serve più', () => {

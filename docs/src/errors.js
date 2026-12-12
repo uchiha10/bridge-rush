@@ -243,10 +243,21 @@ function build() {
 
   card.append(eyebrow, title, note, text, copyButton, continueButton, reloadButton, forgetButton);
   shieldElement.append(card);
-  // Dentro `#app` se c'è: su schermi larghi il gioco è un telefono in
-  // verticale e il pannello resta dentro quella cornice.
-  (document.getElementById('app') ?? document.body).append(shieldElement);
+  // Il pannello entra nella pagina in `openPanel`, che sceglie dove.
   return { shield: shieldElement, text };
+}
+
+/**
+ * Dove sta il pannello: dentro `#app` di solito, perché su schermi larghi il gioco
+ * è un telefono in verticale. Se la cornice è più stretta di 320 px (telefono in
+ * orizzontale, 202 px) il pannello va sul body: prende tutto lo schermo e il testo
+ * non va a capo. Si richiama alla rotazione, che cambia la larghezza della cornice.
+ */
+function placePanel() {
+  if (!shield) return;
+  const app = document.getElementById('app');
+  const host = app && app.clientWidth >= 320 ? app : document.body;
+  if (shield.parentElement !== host) host.append(shield);
 }
 
 /** Crea il pannello la prima volta che serve e lo riapre. */
@@ -255,14 +266,15 @@ function openPanel() {
     const parts = build();
     shield = parts.shield;
     textElement = parts.text;
-    // Il testo che si vede è anche quello salvato: dopo una ricarica il menu
-    // può riaprirlo, quando la console del telefono non c'è.
+    // Il testo che si vede è anche quello salvato, già accorciato: dopo una
+    // ricarica il menu lo riapre uguale, quando la console del telefono non c'è.
     drawText = createThrottle((text) => {
-      textElement.textContent = text;
-      writeLastError(text);
+      textElement.textContent = writeLastError(text);
       setLastErrorVisible(true);
     });
   }
+  placePanel();
+
   // Un errore nuovo riapre il pannello anche dopo "Continua".
   shield.hidden = false;
 }
@@ -298,6 +310,9 @@ window.addEventListener(
   true
 );
 window.addEventListener('unhandledrejection', (event) => showError(event.reason));
+
+// La rotazione cambia la larghezza della cornice: il pannello si risposta.
+window.addEventListener('resize', placePanel);
 
 /*
  * Menu: se c'è un errore salvato (di questa sessione o di quella prima) il
