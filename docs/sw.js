@@ -49,7 +49,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      // Anche qui la rete conta: `addAll` userebbe la copia HTTP (max-age=600
+      // di GitHub Pages) e l'offline resterebbe sulla build vecchia. Ogni file
+      // passa da una Request con `no-cache`, quindi si ricontrolla l'ETag.
+      .then((cache) =>
+        Promise.all(SHELL.map((path) => cache.add(new Request(path, { cache: 'no-cache' }))))
+      )
       .then(() => self.skipWaiting())
   );
 });
