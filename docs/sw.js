@@ -23,6 +23,7 @@ const SHELL = [
   './icons/apple-touch-icon.png',
   './vendor/three.module.js',
   './src/main.js',
+  './src/errors.js',
   './src/game.js',
   './src/config.js',
   './src/balance.js',
