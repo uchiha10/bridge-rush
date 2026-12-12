@@ -45,8 +45,8 @@ export class Boss {
     this.group.position.set(0, 0, z);
     parent.add(this.group);
 
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 });
-    const darkMaterial = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.6 });
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#a81c28', roughness: 0.45 });
+    const darkMaterial = new THREE.MeshStandardMaterial({ color: '#4c0f16', roughness: 0.6 });
     const hornMaterial = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.45 });
     const eyeMaterial = new THREE.MeshStandardMaterial({
       color: '#fff7b0',
@@ -73,6 +73,28 @@ export class Boss {
 
     this.group.add(body, belly, head, jaw);
 
+    // Bordi accesi: un guscio appena più grande, visto da dentro e in somma.
+    // Costa un disegno per pezzo e stacca il boss dal fondo notturno senza
+    // aggiungere luci.
+    const rimMaterial = new THREE.MeshBasicMaterial({
+      color: '#ff4d5e',
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const bodyRim = new THREE.Mesh(body.geometry, rimMaterial);
+    bodyRim.position.copy(body.position);
+    bodyRim.scale.setScalar(1.04);
+
+    const headRim = new THREE.Mesh(head.geometry, rimMaterial);
+    headRim.position.copy(head.position);
+    headRim.scale.setScalar(1.05);
+
+    this.group.add(bodyRim, headRim);
+
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), eyeMaterial);
       eye.position.set(side * 0.4, 5.28, -0.96);
@@ -91,6 +113,12 @@ export class Boss {
       arm.position.set(side * 2.15, 2.75, 0);
       arm.rotation.z = side * 0.3;
       this.group.add(arm);
+
+      const armRim = new THREE.Mesh(arm.geometry, rimMaterial);
+      armRim.position.copy(arm.position);
+      armRim.rotation.copy(arm.rotation);
+      armRim.scale.setScalar(1.08);
+      this.group.add(armRim);
 
       if (side < 0) this.armLeft = arm;
       else this.armRight = arm;

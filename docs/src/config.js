@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v46';
+export const VERSION = 'v47';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -382,8 +382,8 @@ export const CONFIG = {
     phases: [
       {
         name: 'FASE 1',
-        color: '#dc2626',
-        glow: 0,
+        color: '#a81c28',
+        glow: 0.1,
         attackInterval: 1.2,
         telegraph: 0.8,
         damageFraction: 0.3,
@@ -392,7 +392,7 @@ export const CONFIG = {
       },
       {
         name: 'FASE 2',
-        color: '#b91c1c',
+        color: '#841420',
         glow: 0.3,
         attackInterval: 1.0,
         telegraph: 0.7,
@@ -406,7 +406,7 @@ export const CONFIG = {
       },
       {
         name: 'FASE 3',
-        color: '#991b1b',
+        color: '#5d0e18',
         glow: 0.55,
         attackInterval: 0.8,
         telegraph: 0.6,
