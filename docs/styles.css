@@ -615,6 +615,9 @@ body {
    versione, non uno schermo nero: il testo si seleziona e si copia. */
 .error-card { max-width: 520px; }
 
+/* "Continua" chiude il pannello: `hidden` deve vincere sul display: flex. */
+.error-shield[hidden] { display: none; }
+
 .error-shield {
   position: fixed;
   inset: 0;

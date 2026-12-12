@@ -86,6 +86,16 @@ async function copyText(text) {
   }
 }
 
+/** Pulsante del pannello: classe, testo e cosa fa al tocco. */
+function button(className, label, onClick) {
+  const element = document.createElement('button');
+  element.className = className;
+  element.type = 'button';
+  element.textContent = label;
+  element.addEventListener('click', onClick);
+  return element;
+}
+
 /** Crea il pannello: solo il primo errore paga questo costo. */
 function build() {
   const shieldElement = document.createElement('div');
@@ -110,11 +120,7 @@ function build() {
   const text = document.createElement('pre');
   text.className = 'error-text';
 
-  const copyButton = document.createElement('button');
-  copyButton.className = 'btn primary';
-  copyButton.type = 'button';
-  copyButton.textContent = 'Copia l’errore';
-  copyButton.addEventListener('click', async () => {
+  const copyButton = button('btn primary', 'Copia l’errore', async () => {
     const copied = await copyText(fullText());
     copyButton.textContent = copied ? 'Copiato ✓' : 'Copia non riuscita: seleziona il testo';
     setTimeout(() => {
@@ -122,13 +128,15 @@ function build() {
     }, 2200);
   });
 
-  const reloadButton = document.createElement('button');
-  reloadButton.className = 'btn ghost';
-  reloadButton.type = 'button';
-  reloadButton.textContent = 'Ricarica il gioco';
-  reloadButton.addEventListener('click', () => location.reload());
+  // Continua: un errore isolato non deve far perdere la run. Il pannello si
+  // nasconde (`hidden`, non un display) e un errore nuovo lo riapre.
+  const continueButton = button('btn ghost', 'Continua', () => {
+    shieldElement.hidden = true;
+  });
 
-  card.append(eyebrow, title, note, text, copyButton, reloadButton);
+  const reloadButton = button('btn ghost', 'Ricarica il gioco', () => location.reload());
+
+  card.append(eyebrow, title, note, text, copyButton, continueButton, reloadButton);
   shieldElement.append(card);
   // Dentro `#app` se c'è: su schermi larghi il gioco è un telefono in
   // verticale e il pannello resta dentro quella cornice.
@@ -153,6 +161,8 @@ export function showError(error) {
       shield = parts.shield;
       textElement = parts.text;
     }
+    // Un errore nuovo riapre il pannello anche dopo "Continua".
+    shield.hidden = false;
     textElement.textContent = `Bridge Rush ${VERSION}\n\n${lines.join('\n\n')}`;
   } catch (problem) {
     console.error(problem);
