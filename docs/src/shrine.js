@@ -12,7 +12,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
 import { RARITIES } from './relics.js';
-import { LabelSprite } from './utils.js';
+import { LabelSprite, glowSprite } from './utils.js';
 
 /** Proporzione dei cartelli del santuario: più larghi della pillola standard. */
 const LABEL_ASPECT = 3.4;
@@ -106,7 +106,7 @@ export class Shrine {
     const crystalMaterial = new THREE.MeshStandardMaterial({
       color: rarity.color,
       emissive: rarity.glow,
-      emissiveIntensity: 1,
+      emissiveIntensity: 0.8,
       roughness: 0.22,
       metalness: 0.35,
       transparent: true,
@@ -117,6 +117,13 @@ export class Shrine {
     crystal.position.y = 1.75;
     crystal.scale.y = 1.35;
     group.add(crystal);
+
+    // Alone attorno al cristallo: di notte il colore della rarità si legge da
+    // lontano, senza aggiungere una luce vera alla scena.
+    const crystalGlow = glowSprite(rarity.glow, 3.2, 0.3);
+    crystalGlow.position.set(0, 1.75, -0.2);
+    group.add(crystalGlow);
+    this.fadeMaterials.push({ material: crystalGlow.material, base: 0.3 });
 
     const ringMaterial = new THREE.MeshBasicMaterial({
       color: rarity.color,

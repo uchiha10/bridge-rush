@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v45';
+export const VERSION = 'v46';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -22,6 +22,32 @@ export const CONFIG = {
     // più cara da disegnare. La scelta è una preferenza salvata (storage.js),
     // quindi vale anche nei livelli successivi e alla partita dopo.
     pixelRatio: { low: 1, medium: 1.5, high: 2 },
+
+    // Colori della scena notturna. Stanno qui perché mondo (world.js),
+    // santuario (shrine.js) e boss (boss.js) li leggono dallo stesso posto.
+    // Il look è fatto di tinte scure e strisce additive: nessuna texture da
+    // scaricare e nessun passaggio a schermo intero (niente bloom).
+    theme: {
+      skyTop: '#05070f',
+      skyMid: '#0e1c36',
+      skyHorizon: '#2b4470',
+      fog: '#101d33',
+      water: '#0e2740',
+      waterGlow: '#0e3555',
+      deck: '#2b3650',
+      deckGlow: '#0e1728',
+      plank: '#46526f',
+      plankGlow: '#101b2e',
+      rail: '#0e1c2f',
+      railBase: '#0a1728',
+      post: '#16233a',
+      island: '#1b2c46',
+      islandLight: '#243a5c',
+      islandGlow: '#0d1c33',
+      islandGlowLight: '#101f3a',
+      neon: '#22d3ee',
+      neonAlt: '#a855f7',
+    },
   },
 
   /* ------------------------------------------------------------------ */

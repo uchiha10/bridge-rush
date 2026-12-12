@@ -66,7 +66,7 @@ export class Game {
       this.applyPixelRatio();
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.2;
     }
 
     this.scene = new THREE.Scene();

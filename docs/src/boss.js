@@ -12,7 +12,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatCompact, formatHpPercent, lerp } from './utils.js';
+import { LabelSprite, formatCompact, formatHpPercent, glowSprite, lerp } from './utils.js';
 
 export class Boss {
   constructor(parent, { z, hp, level = 1, effects, onDamage, onDefeated, onWeakPoint }) {
@@ -236,6 +236,11 @@ export class Boss {
     this.coreRing.position.copy(this.core.position);
     this.group.add(this.coreRing);
 
+    // Alone sul core: figlio del core, così segue lo spostamento di corsia e la
+    // scala che si apre quando il punto debole è esposto.
+    this.coreGlow = glowSprite('#fbbf24', 2.4, 0.4);
+    this.core.add(this.coreGlow);
+
     // Bersaglio separato: i proiettili lo controllano prima del corpo.
     this.coreTarget = {
       x: 0,
@@ -358,6 +363,7 @@ export class Boss {
     this.coreMaterial.color.set('#fde68a');
     this.coreMaterial.emissiveIntensity = 3.2;
     this.coreRingMaterial.opacity = 0.95;
+    this.coreGlow.material.opacity = 0.85;
     this.core.scale.setScalar(1.25);
 
     this.effects.popup('PUNTO DEBOLE', this.coreTargetX, 4.4, this.z - 1.5, {
@@ -376,6 +382,7 @@ export class Boss {
     this.coreMaterial.color.set('#f59e0b');
     this.coreMaterial.emissiveIntensity = 0.35;
     this.coreRingMaterial.opacity = 0.3;
+    this.coreGlow.material.opacity = 0.3;
     this.core.scale.setScalar(0.82);
   }
 

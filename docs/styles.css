@@ -8,7 +8,7 @@
   --blue: #3b82f6;
   --blue-light: #7dd3fc;
   --red: #ef4444;
-  --sky: #a8e4f4;
+  --sky: #08121f;
   --panel: rgba(10, 22, 38, 0.62);
   --border: rgba(255, 255, 255, 0.16);
   --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
@@ -31,7 +31,7 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--sky);
+  background: radial-gradient(circle at 50% 20%, #14284a 0%, var(--sky) 75%);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -69,7 +69,9 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 42%, transparent 42%, rgba(6, 18, 33, 0.38) 100%);
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 38%, rgba(3, 8, 18, 0.62) 100%),
+    linear-gradient(180deg, rgba(34, 211, 238, 0.06), transparent 45%);
 }
 
 /* ------------------------------- HUD ------------------------------- */
@@ -479,11 +481,12 @@ body {
   box-shadow: 0 16px 38px rgba(245, 158, 11, 0.35), inset 0 -3px 0 rgba(120, 53, 15, 0.25);
 }
 
-/* Pulsante secondario del menu (Opzioni): vetro, non ruba l'occhio all'Avvia. */
+/* Pulsante secondario del menu (Opzioni): vetro, non ruba l'occhio all'Avvia.
+   Sul fondo notturno serve un filo di vetro in più per restare leggibile. */
 .btn.ghost {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: 0 10px 26px rgba(2, 10, 25, 0.3);
 }
 

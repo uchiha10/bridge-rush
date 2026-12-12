@@ -192,6 +192,53 @@ export class LabelSprite extends THREE.Sprite {
   }
 }
 
+/* ----------------------------- bagliori ------------------------------ */
+
+// Tela unica per tutti i bagliori: un cerchio morbido, disegnato una volta.
+let glowTexture = null;
+
+function getGlowTexture() {
+  if (glowTexture) return glowTexture;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  gradient.addColorStop(0.35, 'rgba(255, 255, 255, 0.5)');
+  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+
+  glowTexture = new THREE.CanvasTexture(canvas);
+  // Una sola tela per tutti gli aloni: la pulizia dei livelli non deve
+  // buttarla via, o il primo cambio livello lascerebbe gli aloni senza texture.
+  glowTexture.userData.shared = true;
+  return glowTexture;
+}
+
+/**
+ * Alone luminoso da mettere dietro a cristalli, core e oggetti accesi. Somma il
+ * colore invece di coprirlo, quindi su un fondo scuro legge come una luce.
+ * Costa uno sprite: è il bloom senza i passaggi a schermo intero del bloom.
+ */
+export function glowSprite(color, size, opacity = 0.7) {
+  const material = new THREE.SpriteMaterial({
+    map: getGlowTexture(),
+    color,
+    transparent: true,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+
 /**
  * Libera geometrie, materiali e texture di un sottoalbero.
  * Usato quando si distrugge un livello per evitare perdite di memoria.
@@ -206,7 +253,7 @@ export function disposeObject3D(root) {
         ? [object.material]
         : [];
     for (const material of materials) {
-      if (material.map) material.map.dispose();
+      if (material.map && !material.map.userData.shared) material.map.dispose();
       material.dispose();
     }
   });

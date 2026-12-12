@@ -59,14 +59,39 @@ export class Crowd {
     };
 
     this.material = {
+      // Un filo di emissione: di notte le divise restano leggibili sul ponte
+      // scuro senza aggiungere luci alla scena.
       bodies: [
-        new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.5, metalness: 0.15 }),
-        new THREE.MeshStandardMaterial({ color: '#3b82f6', roughness: 0.5, metalness: 0.15 }),
-        new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.5, metalness: 0.15 }),
+        new THREE.MeshStandardMaterial({
+          color: '#2563eb',
+          emissive: '#1e40af',
+          emissiveIntensity: 0.35,
+          roughness: 0.5,
+          metalness: 0.15,
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#3b82f6',
+          emissive: '#1e40af',
+          emissiveIntensity: 0.35,
+          roughness: 0.5,
+          metalness: 0.15,
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#60a5fa',
+          emissive: '#1d4ed8',
+          emissiveIntensity: 0.35,
+          roughness: 0.5,
+          metalness: 0.15,
+        }),
       ],
       head: new THREE.MeshStandardMaterial({ color: '#ffd9b3', roughness: 0.8 }),
       dark: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.4 }),
-      pack: new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.7 }),
+      pack: new THREE.MeshStandardMaterial({
+        color: '#1d4ed8',
+        emissive: '#172554',
+        emissiveIntensity: 0.4,
+        roughness: 0.7,
+      }),
     };
 
     /* ------------------------- ombra e contatore ------------------------ */
