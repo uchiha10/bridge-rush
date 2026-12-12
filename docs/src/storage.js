@@ -65,8 +65,9 @@ export function writeBest(best) {
 
 /**
  * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
- * 0 = via) e scudi ancora carichi (`shield`, null = salvataggio vecchio, che
- * riparte con tutti quelli delle reliquie). La scena 3D non si salva: si
+ * 0 = via), scudi ancora carichi (`shield`, null = salvataggio vecchio, che
+ * riparte con tutti quelli delle reliquie) e `won` (livello già vinto: alla
+ * ripresa si rivede la schermata di vittoria). La scena 3D non si salva: si
  * ricostruisce il livello e si riporta la folla al punto salvato.
  * null = nessuna run da riprendere.
  */
@@ -89,14 +90,21 @@ export function readRun() {
     // piene delle reliquie.
     const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
 
-    return { level, crowd, relics, z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0, shield };
+    return {
+      level,
+      crowd,
+      relics,
+      z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
+      shield,
+      won: raw.won === true,
+    };
   } catch {
     return null;
   }
 }
 
-export function writeRun({ level, crowd, relics = [], z = 0, shield = 0 }) {
-  write(RUN_KEY, JSON.stringify({ level, crowd, relics, z, shield }));
+export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, won = false }) {
+  write(RUN_KEY, JSON.stringify({ level, crowd, relics, z, shield, won }));
 }
 
 /** Run finita (game over o nuova partita): non c'è più niente da riprendere. */

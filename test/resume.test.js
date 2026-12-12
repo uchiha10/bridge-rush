@@ -7,9 +7,10 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 import '../tools/dom-stub.js';
+import { carriedCrowd } from '../docs/src/balance.js';
 import { Game } from '../docs/src/game.js';
 import { RELICS } from '../docs/src/relics.js';
-import { readRun } from '../docs/src/storage.js';
+import { readRun, writeRun } from '../docs/src/storage.js';
 
 const memory = new Map();
 globalThis.window.localStorage = {
@@ -75,6 +76,43 @@ describe('ripresa a metà ponte', () => {
     const resumed = newGame();
     resumed.resume();
     expect(resumed.run.shieldCharges).toBe(saved.shield);
+  });
+
+  test('dopo il boss la vittoria si ritrova al riaprire, non lo scontro', () => {
+    const game = started();
+    game.acquireRelic(RELICS[0]);
+    // Il checkpoint a metà livello, quello che resta se si chiude prima del boss.
+    play(game, 3);
+    game.handleBossDefeated();
+
+    const saved = readRun();
+    expect(saved.won).toBe(true);
+
+    const resumed = newGame();
+    expect(resumed.resume()).toBe(true);
+    expect(resumed.state).toBe('victory');
+    expect(resumed.levelNumber).toBe(1);
+    expect(resumed.crowd.count).toBe(saved.crowd);
+
+    // "Avanti" dal livello vinto: il livello dopo, con la folla del riporto.
+    const soldati = resumed.crowd.count;
+    resumed.nextLevel();
+    expect(resumed.state).toBe('playing');
+    expect(resumed.levelNumber).toBe(2);
+    expect(resumed.crowd.count).toBe(carriedCrowd(soldati, 1));
+    expect(readRun().won).toBe(false);
+  });
+
+  test('dietro la vittoria c’è il livello vinto, non la vetrina del menu', () => {
+    writeRun({ level: 3, crowd: 80, z: 100, won: true });
+
+    const resumed = newGame();
+    resumed.resume();
+
+    expect(resumed.level.number).toBe(3);
+    expect(resumed.crowd.position.z).toBeCloseTo(resumed.stopZ, 5);
+    // Boss già caduto e sparito, come alla fine dello scontro vero.
+    expect(resumed.level.boss.group.visible).toBe(false);
   });
 
   test('gli ostacoli già superati non si riattivano', () => {

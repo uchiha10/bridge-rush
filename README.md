@@ -23,7 +23,10 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   stessi scudi ancora carichi (quelli consumati non tornano) e lo stesso punto del ponte; il
   game over la cancella e i dati rotti vengono scartati. La scena
   3D non si salva: il livello si ricostruisce uguale (seed del numero) e la folla torna al
-  punto salvato, con pannelli, barili e santuari superati che restano dietro.
+  punto salvato, con pannelli, barili e santuari superati che restano dietro. A boss
+  sconfitto il checkpoint dice che il livello è vinto: chi chiude la scheda sulla vittoria,
+  riaprendo la ritrova (il menu dice "Vittoria · Lv N"), con "Avanti" che porta al livello
+  dopo, e non rifà lo scontro con lo stesso boss.
 - I barili corazzati non si colpiscono da lontano (`barrels.armorDistance`): la corazza si
   apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
   sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo

@@ -30,14 +30,19 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   });
 
   test('scritta e riletta torna identica', () => {
-    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1 });
+    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, won: true });
     expect(readRun()).toEqual({
       level: 8,
       crowd: 42,
       relics: ['aegis', 'aegis', 'scope'],
       z: 137.5,
       shield: 1,
+      won: true,
     });
+
+    // Senza `won` il livello non è vinto: vale solo per il vero `true`.
+    writeRun({ level: 8, crowd: 42, won: 'sì' });
+    expect(readRun().won).toBe(false);
   });
 
   test('i salvataggi vecchi ripartono dal via e con tutti gli scudi', () => {
@@ -66,6 +71,6 @@ describe('run salvata (checkpoint di inizio livello)', () => {
 
   test('le reliquie non-stringa si scartano, il resto resta', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 2, crowd: 7, relics: ['aegis', 3, null] }));
-    expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null });
+    expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null, won: false });
   });
 });

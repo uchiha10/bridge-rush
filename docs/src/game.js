@@ -312,12 +312,7 @@ export class Game {
       this.state = 'victory';
       this.audio.play('victory');
       this.ui.hideBoss();
-      this.ui.setVictory({
-        level: this.levelNumber,
-        soldiers: this.crowd.count,
-        relics: this.relics.length,
-      });
-      this.ui.showScreen('victory');
+      this.showVictory();
     }
   }
 
@@ -554,6 +549,19 @@ export class Game {
     this.state = 'bossDefeated';
     this.victoryTimer = 1.25;
     this.ui.setBossHp(0, this.level.boss.maxHp);
+    // Livello vinto: il checkpoint lo dice, così chi chiude la scheda sulla
+    // schermata di vittoria la ritrova al riaprire invece del boss da rifare.
+    this.saveRun({ won: true });
+  }
+
+  /** Schermata di vittoria del livello: fine dell'animazione o ripresa. */
+  showVictory() {
+    this.ui.setVictory({
+      level: this.levelNumber,
+      soldiers: this.crowd.count,
+      relics: this.relics.length,
+    });
+    this.ui.showScreen('victory');
   }
 
   handleGameOver(cause = this.lastCause) {
@@ -644,14 +652,23 @@ export class Game {
     this.saveRun();
   }
 
-  /** Checkpoint: livello, folla, reliquie, scudi e punto del ponte. */
-  saveRun() {
+  /**
+   * Checkpoint: livello, folla, reliquie, scudi e punto del ponte. `won` dice
+   * che il livello è vinto (vedi `handleBossDefeated`).
+   */
+  saveRun({
+    level = this.levelNumber,
+    crowd = this.crowd.count,
+    z = this.crowd.position.z,
+    won = false,
+  } = {}) {
     writeRun({
-      level: this.levelNumber,
-      crowd: this.crowd.count,
+      level,
+      crowd,
       relics: this.relics.map((relic) => relic.id),
-      z: this.crowd.position.z,
+      z,
       shield: this.run.shieldCharges,
+      won,
     });
   }
 
@@ -767,7 +784,7 @@ export class Game {
    * Riprende la run salvata: livello, folla, reliquie, scudi e punto del ponte
    * del checkpoint. La scena 3D non c'è più, ma il livello si ricostruisce
    * uguale (il seed viene dal numero), quindi gli ostacoli dietro la folla
-   * restano dietro.
+   * restano dietro. Se il livello era vinto, torna la schermata di vittoria.
    */
   resume() {
     const saved = readRun();
@@ -779,6 +796,28 @@ export class Game {
       if (!relic) continue;
       applyRelic(this.run, relic);
       this.relics.push(relic);
+    }
+
+    // Livello vinto: la schermata di vittoria, e "Avanti" riparte dal livello
+    // dopo con la folla del riporto. Dietro lo schermo si costruisce il livello
+    // vinto, con la folla all'arena e il boss già caduto: la stessa scena che si
+    // vede quando si vince sul posto (al posto della vetrina del menu).
+    if (saved.won) {
+      this.levelNumber = saved.level;
+      this.createLevel(saved.level);
+      this.crowd.reset(saved.crowd);
+      this.crowd.position.z = this.stopZ;
+      this.state = 'victory';
+      // Boss già caduto: `die()` chiama handleBossDefeated, che con lo stato
+      // diverso da 'playing' non risalva niente; il passo grande lo fa sparire.
+      const boss = this.level.boss;
+      if (boss) {
+        boss.die();
+        boss.update(1, this.elapsed);
+      }
+      this.showVictory();
+      this.snapCamera();
+      return true;
     }
 
     // Gli scudi consumati restano consumati: le reliquie ne danno il massimo,
@@ -805,10 +844,17 @@ export class Game {
   }
 
   nextLevel() {
-    // Stesso run, livello successivo: reliquie e statistiche restano e si
-    // porta avanti una parte della folla, più un minimo per ogni reliquia
-    // raccolta (vedi carriedCrowd).
-    this.startLevel(this.levelNumber + 1, carriedCrowd(this.crowd.count, this.relics.length));
+    // Stesso run, livello successivo: reliquie e statistiche restano.
+    this.startLevel(this.levelNumber + 1, this.nextCrowd());
+  }
+
+  /**
+   * Folla che passa al livello dopo: una parte di quella attuale, più un minimo
+   * per ogni reliquia raccolta (vedi carriedCrowd). La usano sia "Avanti" sia il
+   * checkpoint scritto a boss sconfitto, così non possono divergere.
+   */
+  nextCrowd() {
+    return carriedCrowd(this.crowd.count, this.relics.length);
   }
 
   /* ------------------------------------------------------------------ */

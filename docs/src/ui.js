@@ -306,7 +306,8 @@ export class UI {
 
     if (run) {
       const soldiers = run.crowd === 1 ? 'soldato' : 'soldati';
-      this.resumeButton.textContent = `Riprendi · Lv ${run.level} · ${run.crowd} ${soldiers}`;
+      const verb = run.won ? 'Vittoria' : 'Riprendi';
+      this.resumeButton.textContent = `${verb} · Lv ${run.level} · ${run.crowd} ${soldiers}`;
     }
   }
 
