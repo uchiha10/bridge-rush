@@ -65,10 +65,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/** Rete prima; se manca, la copia in cache (per le pagine: `index.html`). */
+/**
+ * Rete prima; se manca, la copia in cache (per le pagine: `index.html`).
+ *
+ * `cache: 'no-cache'` obbliga il browser a ricontrollare il file sul server
+ * (ETag) invece di riusare la copia HTTP: GitHub Pages manda `max-age=600`,
+ * quindi senza questo una scheda già aperta restava sulla build vecchia fino
+ * a dieci minuti. Il server risponde "non cambiato" se il file è uguale, e la
+ * risposta nuova finisce comunque in cache per l'offline.
+ */
 async function fromNetwork(request) {
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok) {
       const copy = response.clone();
       caches.open(CACHE).then((cache) => cache.put(request, copy));
