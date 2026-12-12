@@ -103,12 +103,45 @@ export function readRun() {
   }
 }
 
-export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, won = false }) {
-  write(RUN_KEY, JSON.stringify({ level, crowd, relics, z, shield, won }));
+/**
+ * Ordine di avanzamento di due checkpoint: positivo se `a` è più avanti di `b`.
+ * Contano livello, livello già vinto e punto del ponte, in quest'ordine: chi ha
+ * più reliquie o più soldati non è "più avanti".
+ */
+function compareRuns(a, b) {
+  if (a.level !== b.level) return a.level - b.level;
+  if (a.won !== b.won) return a.won ? 1 : -1;
+  return a.z - b.z;
 }
 
-/** Run finita (game over o nuova partita): non c'è più niente da riprendere. */
-export function clearRun() {
+/**
+ * Scrive il checkpoint della run. Se ne esiste già uno più avanti resta lui:
+ * due schede aperte sullo stesso gioco scrivono lo stesso salvataggio ogni due
+ * secondi, e senza confronto vinceva chi scriveva per ultimo, anche se era
+ * rimasto indietro (o era appena ripartito dal via). A parità di avanzamento
+ * vince il più recente, così folla, reliquie e scudi si aggiornano lo stesso.
+ */
+export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, won = false }) {
+  const next = { level, crowd, relics, z, shield, won };
+  const current = readRun();
+  if (current && compareRuns(current, next) > 0) return;
+  write(RUN_KEY, JSON.stringify(next));
+}
+
+/**
+ * Run finita: non c'è più niente da riprendere. Senza argomenti cancella
+ * sempre (nuova partita). Con `state` (livello e punto del ponte di chi è
+ * morto) cancella solo se il checkpoint salvato non è più avanti: il game over
+ * di una scheda non deve buttare il salvataggio di un'altra scheda andata
+ * oltre.
+ */
+export function clearRun(state = null) {
+  if (state) {
+    const current = readRun();
+    const dead = { level: state.level, won: false, z: state.z };
+    if (current && compareRuns(current, dead) > 0) return;
+  }
+
   try {
     store()?.removeItem(RUN_KEY);
   } catch {

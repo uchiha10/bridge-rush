@@ -567,8 +567,10 @@ export class Game {
   handleGameOver(cause = this.lastCause) {
     if (this.state !== 'playing') return;
     this.state = 'defeat';
-    // Game over = fine della run: niente più checkpoint da riprendere.
-    clearRun();
+    // Game over = fine della run: niente più checkpoint da riprendere. Se il
+    // salvataggio è più avanti di questo punto l'ha scritto un'altra scheda:
+    // resta lui (vedi clearRun).
+    clearRun({ level: this.levelNumber, z: this.crowd.position.z });
     // Se la folla muore durante uno slam, il telegrafo non deve restare a terra.
     this.level?.boss?.cancelAttack();
     this.ui.hideBoss();
@@ -776,6 +778,9 @@ export class Game {
   }
 
   start() {
+    // Nuova partita: il vecchio checkpoint non vale più, e senza cancellarlo il
+    // confronto in `writeRun` lo terrebbe (è più avanti del livello 1).
+    clearRun();
     this.resetRun();
     this.startLevel(1);
   }

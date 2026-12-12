@@ -41,6 +41,7 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     });
 
     // Senza `won` il livello non è vinto: vale solo per il vero `true`.
+    memory.clear();
     writeRun({ level: 8, crowd: 42, won: 'sì' });
     expect(readRun().won).toBe(false);
   });
@@ -72,5 +73,67 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   test('le reliquie non-stringa si scartano, il resto resta', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 2, crowd: 7, relics: ['aegis', 3, null] }));
     expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null, won: false });
+  });
+});
+
+describe('due schede sullo stesso salvataggio', () => {
+  test('una scheda rimasta indietro non cancella il checkpoint più avanti', () => {
+    writeRun({ level: 4, crowd: 20, z: 180 });
+    writeRun({ level: 4, crowd: 20, z: 60 });
+    expect(readRun().z).toBe(180);
+  });
+
+  test('un livello più avanti vince anche con meno ponte fatto', () => {
+    writeRun({ level: 3, crowd: 25, z: 250 });
+    writeRun({ level: 4, crowd: 12, z: 5 });
+    expect(readRun().level).toBe(4);
+    expect(readRun().crowd).toBe(12);
+  });
+
+  test('un livello non ancora vinto non cancella la vittoria salvata', () => {
+    writeRun({ level: 5, crowd: 40, z: 280, won: true });
+    writeRun({ level: 5, crowd: 40, z: 120, won: false });
+    expect(readRun().won).toBe(true);
+  });
+
+  test('a parità di avanzamento vince l’ultima scritta', () => {
+    writeRun({ level: 2, crowd: 10, z: 50, relics: [], shield: 2 });
+    writeRun({ level: 2, crowd: 30, z: 50, relics: ['aegis'], shield: 1 });
+    expect(readRun()).toMatchObject({ crowd: 30, relics: ['aegis'], shield: 1 });
+  });
+
+  test('dopo il game over il salvataggio può ripartire da capo', () => {
+    writeRun({ level: 5, crowd: 40, z: 200 });
+    clearRun();
+    writeRun({ level: 1, crowd: 1, z: 0 });
+    expect(readRun()).toMatchObject({ level: 1, crowd: 1, z: 0 });
+  });
+
+  test('il game over di una scheda non cancella il checkpoint più avanti', () => {
+    writeRun({ level: 9, crowd: 50, z: 120 });
+    clearRun({ level: 3, z: 60 });
+    expect(readRun()).toMatchObject({ level: 9, crowd: 50, z: 120 });
+
+    // Stesso livello, ma la scheda morta era più indietro sul ponte.
+    memory.clear();
+    writeRun({ level: 3, crowd: 12, z: 90 });
+    clearRun({ level: 3, z: 60 });
+    expect(readRun()).toMatchObject({ level: 3, z: 90 });
+  });
+
+  test('il game over cancella quando è lui il più avanti', () => {
+    writeRun({ level: 3, crowd: 12, z: 60 });
+    clearRun({ level: 3, z: 90 });
+    expect(readRun()).toBeNull();
+
+    writeRun({ level: 3, crowd: 12, z: 60 });
+    clearRun({ level: 4, z: 0 });
+    expect(readRun()).toBeNull();
+  });
+
+  test('senza stato (nuova partita) la cancellazione non salta mai', () => {
+    writeRun({ level: 9, crowd: 50, z: 300 });
+    clearRun();
+    expect(readRun()).toBeNull();
   });
 });

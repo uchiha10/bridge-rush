@@ -138,6 +138,40 @@ describe('ripresa a metà ponte', () => {
     expect(readRun().z).toBeGreaterThan(first);
   });
 
+  test('nuova partita butta il checkpoint più avanti invece di tenerlo', () => {
+    writeRun({ level: 6, crowd: 30, z: 200 });
+
+    const game = newGame();
+    game.start();
+
+    expect(readRun().level).toBe(1);
+    expect(readRun().z).toBe(0);
+  });
+
+  test('il game over non cancella il checkpoint di una scheda più avanti', () => {
+    const game = started();
+    play(game, 3);
+    expect(readRun().z).toBeGreaterThan(0);
+
+    // Un'altra scheda ha già scritto un checkpoint più avanti.
+    writeRun({ level: game.levelNumber + 2, crowd: 50, relics: [], z: 120 });
+
+    game.handleGameOver('barile');
+
+    expect(game.state).toBe('defeat');
+    expect(readRun()).toMatchObject({ level: game.levelNumber + 2, z: 120 });
+  });
+
+  test('il game over cancella il proprio checkpoint', () => {
+    const game = started();
+    play(game, 3);
+    expect(readRun().z).toBeGreaterThan(0);
+
+    game.handleGameOver('barile');
+
+    expect(readRun()).toBeNull();
+  });
+
   test('senza run salvata non si riprende niente', () => {
     const game = newGame();
     expect(game.resume()).toBe(false);
