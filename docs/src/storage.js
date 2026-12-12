@@ -10,6 +10,9 @@ const BEST_KEY = 'bridgeRush.best';
 const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
 const RUN_KEY = 'bridgeRush.run';
+const LAST_ERROR_KEY = 'bridgeRush.lastError';
+// Tetto al testo dell'errore: uno stack lunghissimo non deve riempire lo storage.
+const LAST_ERROR_MAX = 4000;
 
 /** Livelli di qualità grafica accettati (le chiavi di CONFIG.graphics). */
 const QUALITY_LEVELS = ['low', 'medium', 'high'];
@@ -35,6 +38,14 @@ const write = (key, value) => {
     store()?.setItem(key, value);
   } catch {
     /* quota piena o storage negato: il gioco continua, si perde solo il record */
+  }
+};
+
+const remove = (key) => {
+  try {
+    store()?.removeItem(key);
+  } catch {
+    /* storage negato: al massimo resta il valore vecchio */
   }
 };
 
@@ -142,11 +153,26 @@ export function clearRun(state = null) {
     if (current && compareRuns(current, dead) > 0) return;
   }
 
-  try {
-    store()?.removeItem(RUN_KEY);
-  } catch {
-    /* storage negato: al massimo resta un checkpoint vecchio */
-  }
+  remove(RUN_KEY);
+}
+
+/**
+ * Ultimo errore mostrato dallo scudo (vedi errors.js). Sul telefono la console
+ * non c'è: dopo una ricarica il menu lo rilegge da qui, così si può copiare.
+ */
+export function readLastError() {
+  const text = read(LAST_ERROR_KEY);
+  return text ? text.slice(0, LAST_ERROR_MAX) : null;
+}
+
+/** Testo vuoto o non testuale non si salva: il menu non ha niente da mostrare. */
+export function writeLastError(text) {
+  if (typeof text === 'string' && text) write(LAST_ERROR_KEY, text.slice(0, LAST_ERROR_MAX));
+}
+
+/** Cancella l'errore salvato: il menu smette di proporre "Ultimo errore". */
+export function clearLastError() {
+  remove(LAST_ERROR_KEY);
 }
 
 /** Il mute è una preferenza, non un record: resta anche cambiando partita. */

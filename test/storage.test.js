@@ -5,7 +5,14 @@
  * in memoria, così i test girano senza browser.
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { clearRun, readRun, writeRun } from '../docs/src/storage.js';
+import {
+  clearLastError,
+  clearRun,
+  readLastError,
+  readRun,
+  writeLastError,
+  writeRun,
+} from '../docs/src/storage.js';
 
 const memory = new Map();
 const hadWindow = 'window' in globalThis;
@@ -73,6 +80,33 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   test('le reliquie non-stringa si scartano, il resto resta', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 2, crowd: 7, relics: ['aegis', 3, null] }));
     expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null, won: false });
+  });
+});
+
+describe('ultimo errore salvato', () => {
+  test('scritto e riletto torna uguale', () => {
+    writeLastError('Bridge Rush v43\n\nError: rotto');
+    expect(readLastError()).toBe('Bridge Rush v43\n\nError: rotto');
+  });
+
+  test('senza niente salvato non c’è niente da mostrare', () => {
+    expect(readLastError()).toBeNull();
+    // Testo vuoto o che non è testo: non si scrive, non si legge.
+    writeLastError('');
+    writeLastError(null);
+    writeLastError(42);
+    expect(readLastError()).toBeNull();
+  });
+
+  test('un testo lunghissimo si taglia, non riempie lo storage', () => {
+    writeLastError('x'.repeat(10000));
+    expect(readLastError().length).toBe(4000);
+  });
+
+  test('si cancella quando non serve più', () => {
+    writeLastError('Bridge Rush v43\n\nError: rotto');
+    clearLastError();
+    expect(readLastError()).toBeNull();
   });
 });
 

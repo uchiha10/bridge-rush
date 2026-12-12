@@ -8,15 +8,72 @@
  * a girare.
  */
 import { VERSION } from './config.js';
+import { clearLastError, readLastError, writeLastError } from './storage.js';
 
-// Errori tenuti nel pannello: uno basta, ma se ne arrivano altri in catena
-// (una promise rifiutata dopo un errore) è utile vederli tutti.
+// Errori diversi tenuti nel pannello: uno basta, ma se ne arrivano altri in
+// catena (una promise rifiutata dopo un errore) è utile vederli tutti.
 const MAX_ERRORS = 6;
+
+// Intervallo minimo fra due riscritture del testo. Un ciclo rotto lancia lo
+// stesso errore decine di volte al secondo: riscrivere il pannello ogni volta
+// è lavoro inutile proprio mentre qualcosa è già rotto.
+const REFRESH_MS = 250;
 
 let shield = null;
 let textElement = null;
-// Testo di tutti gli errori, nell'ordine in cui sono arrivati.
-const lines = [];
+let drawText = null;
+// Pulsante del menu che riapre l'errore salvato (vedi in fondo).
+const lastErrorButton = globalThis.document?.getElementById('btn-last-error');
+// Errori raccolti, come `{ text, count }` nell'ordine in cui sono arrivati: un
+// ciclo rotto ripete lo stesso errore decine di volte al secondo, quindi si
+// conta invece di riscriverlo.
+const entries = [];
+
+/** Aggiunge un errore alla lista, contando le ripetizioni. */
+export function addError(list, text) {
+  const found = list.find((entry) => entry.text === text);
+  if (found) found.count += 1;
+  else {
+    list.push({ text, count: 1 });
+    if (list.length > MAX_ERRORS) list.shift();
+  }
+}
+
+/** Riga da mostrare: il testo, con quante volte è tornato se più di una. */
+export function entryText(entry) {
+  return entry.count > 1 ? `${entry.text}\n  ×${entry.count} volte` : entry.text;
+}
+
+/**
+ * Riscritture limitate a una ogni `interval`: `schedule(testo)` disegna subito
+ * se è passato abbastanza tempo, altrimenti rimanda l'ultimo testo allo
+ * scadere, così il conteggio finale non si perde. Orologio e timer si possono
+ * passare da fuori, così si prova senza aspettare davvero.
+ */
+export function createThrottle(
+  draw,
+  { interval = REFRESH_MS, now = () => performance.now(), startTimer = setTimeout } = {}
+) {
+  // `-Infinity` = mai disegnato: il primo errore si vede subito.
+  let last = -Infinity;
+  let timer = null;
+  let pending = '';
+
+  const flush = () => {
+    timer = null;
+    last = now();
+    draw(pending);
+  };
+
+  return (text) => {
+    pending = text;
+    if (timer !== null) return;
+
+    const wait = interval - (now() - last);
+    if (wait <= 0) flush();
+    else timer = startTimer(flush, wait);
+  };
+}
 
 /** Messaggio leggibile da un errore o da un motivo di promise rifiutata. */
 function describe(error) {
@@ -31,31 +88,44 @@ function describe(error) {
   return stack.startsWith(head) ? stack : `${head}\n${stack}`;
 }
 
-/** Riga di un evento `error` del browser, che a volte non porta l'oggetto. */
-function describeEvent(event) {
+/**
+ * Testo di un evento `error`, o null se non deve aprire il pannello.
+ *
+ * L'ascolto in cattura prende anche i fallimenti delle risorse. Un'icona o
+ * un'immagine che non arrivano non devono coprire la partita; uno script sì,
+ * perché senza di lui il gioco non parte. Un evento senza messaggio e senza
+ * script non è un errore vero: si lascia stare.
+ */
+export function errorText(event) {
   if (event?.error) return describe(event.error);
-  if (event?.message) {
+
+  // Un messaggio vero è sempre testo: se non lo è, l'evento non racconta un
+  // errore di codice e lo si tratta come un caricamento fallito, qui sotto.
+  const message = event?.message;
+  if (typeof message === 'string' && message) {
     const where = event.filename
       ? `\n${event.filename}:${event.lineno ?? 0}:${event.colno ?? 0}`
       : '';
-    return `${event.message}${where}`;
+    return `${message}${where}`;
   }
 
-  // Errore di caricamento di una risorsa (un modulo o un'icona che non
-  // arrivano): l'evento non porta il messaggio, ma dice quale file è.
+  // Caricamento di una risorsa fallito: conta solo se è uno script.
   const target = event?.target;
-  const source = target?.src ?? target?.href;
-  return source ? `Risorsa non caricata: ${source}` : 'Errore sconosciuto';
+  if (String(target?.tagName).toUpperCase() !== 'SCRIPT') return null;
+  return target.src ? `Risorsa non caricata: ${target.src}` : 'Risorsa non caricata';
 }
 
-/** Testo completo da copiare: versione, errori, pagina e data. */
+/**
+ * Testo da copiare: quello che si vede nel pannello, più pagina e data. Si
+ * legge dal pannello e non dalla lista, così vale anche per l'errore salvato
+ * che si riapre dal menu, dove la lista è vuota.
+ */
 function fullText() {
   return [
-    `Bridge Rush ${VERSION}`,
     `Pagina: ${location.href}`,
     `Data: ${new Date().toISOString()}`,
     '',
-    ...lines,
+    textElement.textContent,
   ].join('\n');
 }
 
@@ -86,6 +156,29 @@ async function copyText(text) {
   }
 }
 
+/** Mostra o nasconde il pulsante del menu che riapre l'errore salvato. */
+function setLastErrorVisible(visible) {
+  if (lastErrorButton) lastErrorButton.hidden = !visible;
+}
+
+/** Butta il testo salvato: il menu smette di proporre "Ultimo errore". */
+function forgetSaved() {
+  clearLastError();
+  setLastErrorVisible(false);
+}
+
+/**
+ * Copia il testo del pannello e, se la copia riesce, butta il salvataggio: una
+ * volta negli appunti non serve più riproporlo nel menu. Se la copia fallisce
+ * il salvataggio resta, altrimenti si perderebbe l'unica copia.
+ * `copy` e `forget` si possono sostituire: servono al test.
+ */
+export async function copyError(text, copy = copyText, forget = forgetSaved) {
+  const copied = await copy(text);
+  if (copied) forget();
+  return copied;
+}
+
 /** Pulsante del pannello: classe, testo e cosa fa al tocco. */
 function button(className, label, onClick) {
   const element = document.createElement('button');
@@ -94,6 +187,15 @@ function button(className, label, onClick) {
   element.textContent = label;
   element.addEventListener('click', onClick);
   return element;
+}
+
+/** Cambia l'etichetta per un attimo, poi torna com'era. */
+function flashLabel(element, text) {
+  const original = element.textContent;
+  element.textContent = text;
+  setTimeout(() => {
+    element.textContent = original;
+  }, 2200);
 }
 
 /** Crea il pannello: solo il primo errore paga questo costo. */
@@ -121,11 +223,8 @@ function build() {
   text.className = 'error-text';
 
   const copyButton = button('btn primary', 'Copia l’errore', async () => {
-    const copied = await copyText(fullText());
-    copyButton.textContent = copied ? 'Copiato ✓' : 'Copia non riuscita: seleziona il testo';
-    setTimeout(() => {
-      copyButton.textContent = 'Copia l’errore';
-    }, 2200);
+    const copied = await copyError(fullText());
+    flashLabel(copyButton, copied ? 'Copiato ✓' : 'Copia non riuscita: seleziona il testo');
   });
 
   // Continua: un errore isolato non deve far perdere la run. Il pannello si
@@ -136,12 +235,36 @@ function build() {
 
   const reloadButton = button('btn ghost', 'Ricarica il gioco', () => location.reload());
 
-  card.append(eyebrow, title, note, text, copyButton, continueButton, reloadButton);
+  // Per chi preferisce cancellare a mano: la copia lo fa già da sola.
+  const forgetButton = button('btn ghost', 'Cancella l’errore salvato', () => {
+    forgetSaved();
+    flashLabel(forgetButton, 'Cancellato ✓');
+  });
+
+  card.append(eyebrow, title, note, text, copyButton, continueButton, reloadButton, forgetButton);
   shieldElement.append(card);
   // Dentro `#app` se c'è: su schermi larghi il gioco è un telefono in
   // verticale e il pannello resta dentro quella cornice.
   (document.getElementById('app') ?? document.body).append(shieldElement);
   return { shield: shieldElement, text };
+}
+
+/** Crea il pannello la prima volta che serve e lo riapre. */
+function openPanel() {
+  if (!shield) {
+    const parts = build();
+    shield = parts.shield;
+    textElement = parts.text;
+    // Il testo che si vede è anche quello salvato: dopo una ricarica il menu
+    // può riaprirlo, quando la console del telefono non c'è.
+    drawText = createThrottle((text) => {
+      textElement.textContent = text;
+      writeLastError(text);
+      setLastErrorVisible(true);
+    });
+  }
+  // Un errore nuovo riapre il pannello anche dopo "Continua".
+  shield.hidden = false;
 }
 
 /**
@@ -153,17 +276,9 @@ export function showError(error) {
   try {
     console.error(error);
 
-    lines.push(describe(error));
-    if (lines.length > MAX_ERRORS) lines.shift();
-
-    if (!shield) {
-      const parts = build();
-      shield = parts.shield;
-      textElement = parts.text;
-    }
-    // Un errore nuovo riapre il pannello anche dopo "Continua".
-    shield.hidden = false;
-    textElement.textContent = `Bridge Rush ${VERSION}\n\n${lines.join('\n\n')}`;
+    addError(entries, describe(error));
+    openPanel();
+    drawText(`Bridge Rush ${VERSION}\n\n${entries.map(entryText).join('\n\n')}`);
   } catch (problem) {
     console.error(problem);
   }
@@ -174,8 +289,31 @@ export function showError(error) {
  * rifiutate senza `catch`. `capture` serve per gli errori delle risorse
  * (per esempio un modulo che non si scarica), che non arrivano a window.
  */
-window.addEventListener('error', (event) => showError(describeEvent(event)), true);
+window.addEventListener(
+  'error',
+  (event) => {
+    const text = errorText(event);
+    if (text) showError(text);
+  },
+  true
+);
 window.addEventListener('unhandledrejection', (event) => showError(event.reason));
+
+/*
+ * Menu: se c'è un errore salvato (di questa sessione o di quella prima) il
+ * pulsante compare, e riapre il pannello con quel testo. Sul telefono è il modo
+ * di rileggere e copiare l'errore dopo una ricarica.
+ */
+if (lastErrorButton) {
+  setLastErrorVisible(Boolean(readLastError()));
+  lastErrorButton.addEventListener('click', () => {
+    const text = readLastError();
+    if (!text) return;
+    // Il testo salvato si mostra così com'è: non è un errore nuovo, non si conta.
+    openPanel();
+    textElement.textContent = text;
+  });
+}
 
 // Hook di sviluppo: in console si può provare lo scudo senza rompere niente.
 window.__bridgeRushError = showError;
