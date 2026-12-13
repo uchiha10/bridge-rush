@@ -89,6 +89,17 @@ export class UI {
 
     this.defeatEyebrow = document.getElementById('defeat-eyebrow');
     this.defeatNote = document.getElementById('defeat-note');
+    // Riepilogo della run finita: potenza, reliquie e perdite per causa.
+    this.summaryDamage = document.getElementById('summary-damage');
+    this.summaryRate = document.getElementById('summary-rate');
+    this.summaryRelics = document.getElementById('summary-relics');
+    this.summaryBarrels = document.getElementById('summary-barrels');
+    this.summaryEnemies = document.getElementById('summary-enemies');
+    this.summarySlams = document.getElementById('summary-slams');
+    // Voce in più per pannelli e patti: si vede solo se hanno tolto soldati.
+    this.summaryOtherStat = document.getElementById('summary-other-stat');
+    this.summaryOther = document.getElementById('summary-other');
+    this.summaryOtherLabel = document.getElementById('summary-other-label');
 
     this.startButton?.addEventListener('click', () => onStart?.());
     this.resumeButton?.addEventListener('click', () => onResume?.());
@@ -434,5 +445,30 @@ export class UI {
     this.defeatNote.textContent = `La folla è stata ${dangers[cause] ?? 'annientata'} al ${Math.round(
       progress * 100
     )}% del ponte. La run finisce qui: anche le reliquie raccolte sono perse.`;
+  }
+
+  /**
+   * Riepilogo della run finita: che potenza si aveva (danno per colpo e salve al
+   * secondo), quante reliquie e quanti soldati sono morti per barili, orde o
+   * slam. Serve a capire perché la run si è chiusa.
+   */
+  setRunSummary({ damage, rate, relics, losses }) {
+    this.summaryDamage.textContent = formatCompact(damage);
+    this.summaryRate.textContent = formatMultiplier(rate);
+    this.summaryRelics.textContent = String(relics);
+    this.summaryBarrels.textContent = formatCompact(losses.barile);
+    this.summaryEnemies.textContent = formatCompact(losses.orda);
+    this.summarySlams.textContent = formatCompact(losses.boss);
+
+    // Pannelli e patti: una quarta voce, e solo se ha tolto soldati. Se la run
+    // muore così, le tre voci normali restano a zero e senza questa non si
+    // capirebbe dove sono finiti i soldati.
+    const panels = losses.pannello;
+    const pact = losses.patto;
+    const other = panels + pact;
+    this.summaryOtherStat.hidden = other === 0;
+    this.summaryOther.textContent = formatCompact(other);
+    this.summaryOtherLabel.textContent =
+      panels > 0 && pact > 0 ? 'Pannelli/Patto' : panels > 0 ? 'Pannelli' : 'Patto';
   }
 }

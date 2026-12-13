@@ -131,6 +131,43 @@
           <p class="eyebrow" id="defeat-eyebrow">Livello 1</p>
           <h2>Game Over</h2>
           <p class="tagline" id="defeat-note">La folla è stata annientata.</p>
+          <!-- Riepilogo della run: con che potenza si è arrivati e dove si è
+               persa la folla. Due righe di numeri, come la vittoria. -->
+          <div class="stats">
+            <div class="stat">
+              <div class="stat-value" id="summary-damage">0</div>
+              <div class="stat-label">Danno/colpo</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="summary-rate">0</div>
+              <div class="stat-label">Salve/s</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="summary-relics">0</div>
+              <div class="stat-label">Reliquie</div>
+            </div>
+          </div>
+          <p class="summary-label">Soldati persi per</p>
+          <div class="stats">
+            <div class="stat">
+              <div class="stat-value" id="summary-barrels">0</div>
+              <div class="stat-label">Barili</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="summary-enemies">0</div>
+              <div class="stat-label">Orde</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="summary-slams">0</div>
+              <div class="stat-label">Slam</div>
+            </div>
+            <!-- Pannelli e patti: compare solo quando hanno portato via soldati,
+                 così la scheda resta a tre voci nella run normale. -->
+            <div class="stat" id="summary-other-stat" hidden>
+              <div class="stat-value" id="summary-other">0</div>
+              <div class="stat-label" id="summary-other-label">Pannelli</div>
+            </div>
+          </div>
           <p class="record" id="defeat-record"></p>
           <button class="btn" id="btn-retry" type="button">Riprova</button>
         </div>

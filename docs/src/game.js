@@ -37,6 +37,11 @@ import { clamp, formatCompact, lerp } from './utils.js';
 /** Secondi fra un checkpoint della run e il successivo (vedi `saveRun`). */
 const SAVE_SECONDS = 2;
 
+/** Perdite della run per causa: le voci del riepilogo di fine run. */
+function createLosses() {
+  return { barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 };
+}
+
 /** Secondi con la virgola e un decimale, per i popup dei bonus. */
 function formatSeconds(seconds) {
   return `${seconds.toFixed(1).replace('.', ',')}s`;
@@ -100,6 +105,10 @@ export class Game {
     // Ultimo danno subito: serve al game over per dire DA COSA è morta la
     // folla (barile, orda, slam, pannello), invece della sola percentuale.
     this.lastCause = null;
+    // Perdite per causa e danno dell'ultima salva: sono il riepilogo che si
+    // legge nel game over (vedi setRunSummary).
+    this.losses = createLosses();
+    this.shotDamage = 0;
     // Record salvato in localStorage (vedi storage.js).
     this.best = readBest();
 
@@ -281,6 +290,7 @@ export class Game {
         this.run.fireRateMul,
         this.boostTimer > 0 ? CONFIG.combat.rapidFireMultiplier : 1
       );
+    this.shotDamage = this.bullets.damage;
     this.bullets.update(dt, this.level.getTargets());
     // Un solo aggiornamento di etichette e barra HP per frame, con il danno
     // di tutti i proiettili già applicato.
@@ -365,6 +375,9 @@ export class Game {
     const before = this.crowd.count;
     const { count, rapidFireSeconds } = panelOutcome(operation, before, this.run);
     this.crowd.setCount(count);
+    // Il pannello può anche essere la fine della run: i soldati che ha tolto
+    // vanno nel riepilogo, come quelli dei barili.
+    this.countLoss('pannello', before);
     const positive = this.crowd.count >= before;
     const x = this.crowd.position.x;
     // sopra il contatore della folla, per non coprirlo
@@ -498,7 +511,9 @@ export class Game {
     const x = position?.x ?? this.crowd.position.x;
     const z = position?.z ?? this.crowd.position.z;
 
-    this.crowd.setCount(this.crowd.count - amount);
+    const before = this.crowd.count;
+    this.crowd.setCount(before - amount);
+    this.countLoss(cause, before);
     this.ui.setCount(this.crowd.count);
     this.audio.play(cause === 'boss' ? 'slam' : 'damage');
 
@@ -508,6 +523,17 @@ export class Game {
     });
 
     if (this.crowd.count <= 0) this.handleGameOver();
+  }
+
+  /**
+   * Somma alla voce `cause` i soldati persi davvero: la folla non scende sotto
+   * zero, quindi il danno di un colpo che la azzera non conta tutto. Le cause
+   * senza voce (o senza causa) restano fuori dal riepilogo.
+   */
+  countLoss(cause, before) {
+    if (!cause || this.losses[cause] === undefined) return;
+    const lost = before - this.crowd.count;
+    if (lost > 0) this.losses[cause] += lost;
   }
 
   /**
@@ -536,6 +562,7 @@ export class Game {
       const paid = Math.min(Math.max(0, this.crowd.count - 1), Math.ceil(this.crowd.count * cost));
       if (paid > 0) {
         this.crowd.setCount(this.crowd.count - paid);
+        this.losses.patto += paid;
         this.ui.setCount(this.crowd.count);
         this.audio.play('pact');
         this.effects.popup(`PATTO -${paid}`, x, 2.8, z, {
@@ -581,6 +608,14 @@ export class Game {
       level: this.levelNumber,
       progress: clamp(this.crowd.position.z / this.stopZ, 0, 1),
       cause,
+    });
+    // Con che potenza si è arrivati e dove si è persa la folla: senza, il game
+    // over dice solo dove ci si è fermati.
+    this.ui.setRunSummary({
+      damage: this.shotDamage,
+      rate: 1 / volleyInterval(this.run.fireRateMul),
+      relics: this.relics.length,
+      losses: this.losses,
     });
     this.ui.showScreen('defeat');
   }
@@ -776,6 +811,8 @@ export class Game {
   resetRun() {
     this.run = createRunStats();
     this.relics = [];
+    this.losses = createLosses();
+    this.shotDamage = 0;
     this.ui.resetPerf();
   }
 

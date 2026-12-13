@@ -622,6 +622,16 @@ body {
   color: transparent;
 }
 
+/* Titoletto fra le due righe del riepilogo di fine run. */
+.summary-label {
+  margin: -4px 0 -6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.9);
+}
+
 .stats {
   display: flex;
   gap: 14px;
