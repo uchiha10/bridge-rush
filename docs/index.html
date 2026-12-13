@@ -21,6 +21,11 @@
     <div class="hud" id="hud">
       <div class="hud-top">
         <div class="pill level">Livello <span id="level-value">1</span></div>
+        <!-- Punti della run: cambiano solo a boss battuto. La stella distingue
+             la pillola dal conteggio dei soldati. -->
+        <div class="pill score" id="score-pill" aria-label="Punti della run">
+          <span id="score-value">0</span>
+        </div>
         <div class="hud-actions">
           <div class="pill count"><span class="dot"></span><span id="count-value">1</span></div>
           <button class="mute" id="btn-hud-options" type="button" aria-label="Opzioni" title="Opzioni">⚙</button>
@@ -122,10 +127,31 @@
               <div class="stat-label">Reliquie</div>
             </div>
           </div>
-          <!-- Perdite del solo livello appena vinto: una riga corta, e solo se
-               ce ne sono. -->
+          <!-- Punti della run, poi le perdite del solo livello appena vinto:
+               una riga corta, e solo se ce ne sono. -->
+          <p class="summary-label" id="victory-score">0 punti</p>
           <p class="summary-label" id="victory-losses" hidden></p>
           <button class="btn primary" id="btn-next" type="button">Livello Successivo</button>
+        </div>
+      </section>
+
+      <!-- Traguardo: la run è finita, con i punti di tutta la partita -->
+      <section class="screen" data-screen="final">
+        <div class="card">
+          <p class="eyebrow">Traguardo</p>
+          <h2>Run completata</h2>
+          <p class="tagline" id="final-note">Hai superato l'ultimo boss. La run finisce qui.</p>
+          <div class="stats">
+            <div class="stat">
+              <div class="stat-value" id="final-score">0</div>
+              <div class="stat-label">Punti</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value" id="final-best">0</div>
+              <div class="stat-label">Record</div>
+            </div>
+          </div>
+          <button class="btn primary" id="btn-new-run" type="button">Nuova run</button>
         </div>
       </section>
 

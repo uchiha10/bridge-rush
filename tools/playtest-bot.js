@@ -16,7 +16,7 @@
  * con gli stessi argomenti danno gli stessi numeri.
  *
  * Uso:
- *   bun tools/playtest-bot.js                 # 14 livelli, barili schivati
+ *   bun tools/playtest-bot.js                 # fino al traguardo, barili schivati
  *   bun tools/playtest-bot.js --crash         # travolge i barili apposta
  *   bun tools/playtest-bot.js --levels=20 --crash
  *   bun tools/playtest-bot.js --seed=7
@@ -37,7 +37,8 @@ const args = new Map(
 );
 
 const number = (key, fallback) => (args.has(key) ? Number(args.get(key)) : fallback);
-const levels = Math.max(1, Math.round(number('levels', 14)));
+// Di default un giro intero fino al traguardo (CONFIG.scoring.finalLevel).
+const levels = Math.max(1, Math.round(number('levels', CONFIG.scoring.finalLevel)));
 const crash = args.has('crash');
 const seed = Math.round(number('seed', 1));
 
@@ -147,6 +148,7 @@ for (let played = 0; played < levels; played += 1) {
   }
 
   record.end = game.crowd.count;
+  record.time = frames * DT;
   record.fight = record.boss ? Math.max(0, frames * DT - record.boss.at) : 0;
   record.barrels = game.level.barrels.length;
   record.result =
@@ -214,4 +216,12 @@ const hordeLosses = rows.reduce((sum, row) => sum + (row.loss.orda ?? 0), 0);
 console.log(
   `\nBarili travolti: ${barrelLosses} soldati persi · orde: ${hordeLosses}` +
     ` · livelli persi: ${defeated}/${rows.length}`
+);
+
+// Durata: quanto tempo passa da "inizia" a boss caduto, boss compresi.
+const totalTime = rows.reduce((sum, row) => sum + row.time, 0);
+const minutes = Math.floor(totalTime / 60);
+console.log(
+  `Durata: ${minutes} min ${fixed(totalTime - minutes * 60, 0)} s su ${rows.length} livelli` +
+    ` (media ${fixed(totalTime / rows.length, 1)} s a livello, boss compreso)`
 );

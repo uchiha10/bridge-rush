@@ -30,6 +30,7 @@ const victory = (losses) => ({
   level: 2,
   soldiers: 30,
   relics: 1,
+  score: 1200,
   losses: { barile: 0, boss: 0, ...losses },
 });
 
@@ -96,6 +97,7 @@ describe('riga delle perdite nella vittoria', () => {
     const ui = newUI();
     ui.setVictory(victory({ barile: 1200, boss: 40 }));
 
+    expect(ui.victoryScore.textContent).toBe('1,2 k punti');
     expect(ui.victoryLosses.hidden).toBe(false);
     expect(ui.victoryLosses.textContent).toBe('barili −1,2 k · slam −40');
   });

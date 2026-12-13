@@ -41,13 +41,24 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   test('scritta e riletta torna identica', () => {
     const lost = { barile: 30, orda: 4, boss: 120, pannello: 0, patto: 12 };
     const levelLost = { barile: 9, boss: 40 };
-    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, lost, levelLost, won: true });
+    writeRun({
+      level: 8,
+      crowd: 42,
+      relics: ['aegis', 'aegis', 'scope'],
+      z: 137.5,
+      shield: 1,
+      score: 2400,
+      lost,
+      levelLost,
+      won: true,
+    });
     expect(readRun()).toEqual({
       level: 8,
       crowd: 42,
       relics: ['aegis', 'aegis', 'scope'],
       z: 137.5,
       shield: 1,
+      score: 2400,
       lost,
       levelLost: { barile: 9, orda: 0, boss: 40, pannello: 0, patto: 0 },
       won: true,

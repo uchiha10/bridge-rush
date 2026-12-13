@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v53';
+export const VERSION = 'v54';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -112,6 +112,20 @@ export const CONFIG = {
     speedPerLevel: 0.22, // accelerazione per ogni livello successivo
     maxSpeed: 10.4,
     stopBeforeBoss: 8.6, // dove la folla si ferma davanti al boss
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* Punteggio e traguardo                                               */
+  /* ------------------------------------------------------------------ */
+  scoring: {
+    // Punti di un livello vinto: soldati vivi, reliquie raccolte e livello.
+    // Sono solo numeri da leggere: non cambiano né il gioco né la difficoltà.
+    soldier: 10,
+    relic: 250,
+    level: 500,
+    // Traguardo: battere il boss di questo livello chiude la run, e il livello
+    // vinto non manda al successivo.
+    finalLevel: 12,
   },
 
   /* ------------------------------------------------------------------ */

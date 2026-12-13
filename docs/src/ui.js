@@ -27,7 +27,7 @@ function formatMultiplier(value) {
 }
 
 export class UI {
-  constructor({ onStart, onResume, onRetry, onNext, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
+  constructor({ onStart, onResume, onRetry, onNext, onNewRun, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
     this.overlay = document.getElementById('overlay');
     this.hud = document.getElementById('hud');
 
@@ -37,6 +37,8 @@ export class UI {
     });
 
     this.levelValue = document.getElementById('level-value');
+    // Punti della run durante la partita (cambiano solo a boss battuto).
+    this.scoreValue = document.getElementById('score-value');
     this.countValue = document.getElementById('count-value');
     this.progressFill = document.getElementById('progress-fill');
     this.relicsElement = document.getElementById('relics');
@@ -83,8 +85,17 @@ export class UI {
     this.optionsBackButton = document.getElementById('btn-options-back');
 
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
-    // Perdite del livello appena vinto: una riga sotto i tre numeri.
+    // Punti della run e perdite del livello appena vinto: due righe sotto i
+    // tre numeri.
+    this.victoryScore = document.getElementById('victory-score');
     this.victoryLosses = document.getElementById('victory-losses');
+
+    // Traguardo: la run è finita, con i punti di tutta la partita.
+    this.finalNote = document.getElementById('final-note');
+    this.finalScore = document.getElementById('final-score');
+    this.finalBest = document.getElementById('final-best');
+    this.newRunButton = document.getElementById('btn-new-run');
+    this.newRunButton?.addEventListener('click', () => onNewRun?.());
     this.victorySoldiers = document.getElementById('victory-soldiers');
     this.victoryLevel = document.getElementById('victory-level');
     this.victoryRelics = document.getElementById('victory-relics');
@@ -120,6 +131,7 @@ export class UI {
     }
 
     this.lastLevel = null;
+    this.lastScore = null;
     this.lastCount = null;
     this.lastProgress = -1;
     this.lastBossHp = null;
@@ -154,6 +166,13 @@ export class UI {
     if (this.lastLevel === level) return;
     this.lastLevel = level;
     this.levelValue.textContent = String(level);
+  }
+
+  /** Punti della run: si scrivono solo quando cambiano. */
+  setScore(score) {
+    if (this.lastScore === score) return;
+    this.lastScore = score;
+    this.scoreValue.textContent = formatCompact(score);
   }
 
   setCount(count) {
@@ -403,13 +422,14 @@ export class UI {
   /** Record del livello più alto raggiunto (0 = nessuna run ancora). */
   setRecord(best = {}) {
     const level = Math.max(0, Math.floor(best.level ?? 0));
-    if (this.recordLine) {
-      this.recordLine.textContent =
-        level > 0 ? `Record: livello ${level}` : 'Nessun record ancora: la prima run è la tua';
-    }
-    if (this.defeatRecord) {
-      this.defeatRecord.textContent = level > 0 ? `Record: livello ${level}` : '';
-    }
+    const points = Math.max(0, Math.floor(best.score ?? 0));
+    const record =
+      level > 0
+        ? `Record: livello ${level}${points > 0 ? ` · ${formatCompact(points)} punti` : ''}`
+        : 'Nessun record ancora: la prima run è la tua';
+
+    if (this.recordLine) this.recordLine.textContent = record;
+    if (this.defeatRecord) this.defeatRecord.textContent = level > 0 ? record : '';
   }
 
   showHint() {
@@ -425,11 +445,12 @@ export class UI {
 
   /* ---------------------------- fine livello --------------------------- */
 
-  setVictory({ level, soldiers, relics, losses }) {
+  setVictory({ level, soldiers, relics, score, losses }) {
     this.victoryEyebrow.textContent = `Livello ${level} completato`;
     this.victorySoldiers.textContent = String(soldiers);
     this.victoryLevel.textContent = String(level);
     this.victoryRelics.textContent = String(relics);
+    this.victoryScore.textContent = `${formatCompact(score)} punti`;
 
     // Perdite del livello appena vinto: solo le voci che hanno tolto soldati,
     // in una riga corta che su 320 px resta su una riga sola.
@@ -440,7 +461,7 @@ export class UI {
     this.victoryLosses.hidden = parts.length === 0;
   }
 
-  setDefeat({ level, progress, cause = null }) {
+  setDefeat({ level, progress, cause = null, score = 0 }) {
     // Il game over dice DA COSA è morta la folla: senza, l'unica informazione
     // era la percentuale del ponte e non si sapeva cosa correggere.
     const dangers = {
@@ -450,10 +471,20 @@ export class UI {
       pannello: 'azzerata da un pannello',
     };
 
-    this.defeatEyebrow.textContent = `Livello ${level}`;
+    this.defeatEyebrow.textContent = `Livello ${level} · ${formatCompact(score)} punti`;
     this.defeatNote.textContent = `La folla è stata ${dangers[cause] ?? 'annientata'} al ${Math.round(
       progress * 100
     )}% del ponte. La run finisce qui: anche le reliquie raccolte sono perse.`;
+  }
+
+  /**
+   * Traguardo: punti di tutta la run, livello raggiunto e record. Da qui si
+   * riparte con "Nuova run".
+   */
+  setFinal({ score, level, best }) {
+    this.finalNote.textContent = `Hai superato il boss del livello ${level}. La run finisce qui: i punti sono quelli di tutta la partita.`;
+    this.finalScore.textContent = formatCompact(score);
+    this.finalBest.textContent = formatCompact(best);
   }
 
   /**

@@ -351,6 +351,16 @@ export function bossHp(power = 1, crowd = CONFIG.balance.referenceCrowdEnd, over
  * accorcia solo quel boss; dagli altri livelli gli HP sono quelli tarati sulla
  * folla che si ha davvero addosso (`bossHp`).
  */
+/**
+ * Punti di un livello vinto: soldati vivi, reliquie raccolte e numero del
+ * livello (vedi `CONFIG.scoring`). Sta qui perché è una regola numerica: si
+ * prova senza costruire il 3D.
+ */
+export function levelScore(level, soldiers, relics) {
+  const points = CONFIG.scoring;
+  return soldiers * points.soldier + relics * points.relic + level * points.level;
+}
+
 export function bossHpForLevel(level, power, crowd, overflow = 1) {
   const hp = bossHp(power, crowd, overflow);
   if (level !== 1) return hp;

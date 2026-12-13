@@ -62,6 +62,8 @@ export function readBest() {
     return {
       level: Math.max(0, Math.floor(Number(raw.level) || 0)),
       soldiers: Math.max(0, Math.floor(Number(raw.soldiers) || 0)),
+      // Punti: 0 anche per i record scritti prima del punteggio.
+      score: Math.max(0, Math.floor(Number(raw.score) || 0)),
     };
   } catch {
     return { level: 0, soldiers: 0 };
@@ -74,6 +76,7 @@ export function writeBest(best) {
     JSON.stringify({
       level: Math.max(0, Math.floor(best?.level ?? 0)),
       soldiers: Math.max(0, Math.floor(best?.soldiers ?? 0)),
+      score: Math.max(0, Math.floor(best?.score ?? 0)),
     })
   );
 }
@@ -126,6 +129,7 @@ export function readRun() {
       relics,
       z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
       shield,
+      score: Math.max(0, Math.floor(Number(raw.score) || 0)),
       lost: readLosses(raw.lost),
       levelLost: readLosses(raw.levelLost),
       won: raw.won === true,
@@ -159,11 +163,12 @@ export function writeRun({
   relics = [],
   z = 0,
   shield = 0,
+  score = 0,
   lost = {},
   levelLost = {},
   won = false,
 }) {
-  const next = { level, crowd, relics, z, shield, lost, levelLost, won };
+  const next = { level, crowd, relics, z, shield, score, lost, levelLost, won };
   const current = readRun();
   if (current && compareRuns(current, next) > 0) return;
   write(RUN_KEY, JSON.stringify(next));

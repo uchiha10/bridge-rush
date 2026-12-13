@@ -100,7 +100,7 @@ body {
 .hud-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* Il pulsante audio vive dentro l'HUD, che ignora i tocchi: qui li riprende. */
@@ -121,6 +121,18 @@ body {
   pointer-events: auto;
   box-shadow: 0 8px 24px rgba(2, 10, 25, 0.22);
   transition: transform 0.12s ease, opacity 0.12s ease;
+  position: relative;
+}
+
+/*
+ * Area del tocco più grande del cerchio: sotto i 360 px il pulsante scende a
+ * 32 px, così il dito ha 5 px per lato (meno il bordo di 1 px) e il tocco vale
+ * circa 42 px. L'area è trasparente: il cerchio resta della stessa misura.
+ */
+.mute::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
 }
 
 .mute:active { transform: scale(0.94); }
@@ -141,7 +153,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border-radius: 999px;
   background: rgba(10, 22, 38, 0.55);
   border: 1px solid var(--border);
@@ -160,6 +172,21 @@ body {
   color: var(--blue-light);
 }
 
+/* Punteggio in partita: numero compatto, con la stella davanti. */
+.pill.score::before {
+  content: '★';
+  margin-right: 4px;
+  font-size: 10px;
+  color: var(--blue-light);
+  opacity: 0.85;
+}
+
+.pill.score span {
+  font-size: 12px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .pill.count {
   font-size: 17px;
   font-weight: 800;
@@ -174,6 +201,26 @@ body {
   border-radius: 50%;
   background: #60a5fa;
   box-shadow: 0 0 10px #3b82f6;
+}
+
+/*
+ * Su 320 px la riga in alto deve tenere livello, punti, conteggio e i due
+ * pulsanti. Qui si stringono pallini e pulsanti: "Livello" resta scritto per
+ * esteso e nessuna pillola va a capo. Da 360 px in su resta tutto com'era.
+ */
+@media (max-width: 360px) {
+  .pill {
+    padding: 8px;
+  }
+
+  .hud-actions {
+    gap: 4px;
+  }
+
+  .mute {
+    width: 32px;
+    height: 32px;
+  }
 }
 
 .relics {

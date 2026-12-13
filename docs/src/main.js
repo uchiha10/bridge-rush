@@ -13,6 +13,7 @@ const ui = new UI({
   onResume: () => game?.resume(),
   onRetry: () => game?.restart(),
   onNext: () => game?.nextLevel(),
+  onNewRun: () => game?.start(),
   onToggleMute: () => game?.toggleMute(),
   onQuality: (quality) => game?.setQuality(quality),
   onExit: () => game?.exit(),

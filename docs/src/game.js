@@ -30,6 +30,7 @@ import {
   carriedCrowd,
   fireDamage,
   firePower,
+  levelScore,
   overflowDamage,
   volleyInterval,
 } from './balance.js';
@@ -111,6 +112,8 @@ export class Game {
     // divise, del livello in corso (per la riga della vittoria).
     this.losses = createLosses();
     this.levelLosses = createLosses();
+    // Punti della run: si sommano a ogni boss battuto (vedi levelScore).
+    this.score = 0;
     this.shotDamage = 0;
     // Record salvato in localStorage (vedi storage.js).
     this.best = readBest();
@@ -322,7 +325,7 @@ export class Game {
       this.state = 'victory';
       this.audio.play('victory');
       this.ui.hideBoss();
-      this.showVictory();
+      this.showRunResult();
     }
   }
 
@@ -578,10 +581,21 @@ export class Game {
     if (this.state !== 'playing') return;
     this.state = 'bossDefeated';
     this.victoryTimer = 1.25;
+    this.score += levelScore(this.levelNumber, this.crowd.count, this.relics.length);
+    this.ui.setScore(this.score);
     this.ui.setBossHp(0, this.level.boss.maxHp);
     // Livello vinto: il checkpoint lo dice, così chi chiude la scheda sulla
     // schermata di vittoria la ritrova al riaprire invece del boss da rifare.
     this.saveRun({ won: true });
+  }
+
+  /** Fine livello: schermata di vittoria o, all'ultimo livello, di traguardo. */
+  showRunResult() {
+    if (this.levelNumber >= CONFIG.scoring.finalLevel) {
+      this.showFinal();
+      return;
+    }
+    this.showVictory();
   }
 
   /** Schermata di vittoria del livello: fine dell'animazione o ripresa. */
@@ -590,10 +604,27 @@ export class Game {
       level: this.levelNumber,
       soldiers: this.crowd.count,
       relics: this.relics.length,
+      score: this.score,
       // Del solo livello vinto, non della run (vedi countLoss).
       losses: this.levelLosses,
     });
     this.ui.showScreen('victory');
+  }
+
+  /**
+   * Traguardo: la run è finita. Niente più checkpoint, si riparte da capo con
+   * "Nuova run".
+   */
+  showFinal() {
+    this.state = 'final';
+    clearRun();
+    this.updateBestScore();
+    this.ui.setFinal({
+      score: this.score,
+      level: this.levelNumber,
+      best: this.best.score ?? 0,
+    });
+    this.ui.showScreen('final');
   }
 
   handleGameOver(cause = this.lastCause) {
@@ -608,10 +639,13 @@ export class Game {
     this.ui.hideBoss();
     this.ui.setBoost(false);
     this.audio.play('defeat');
+    // Il record dei punti si aggiorna qui: la run è finita.
+    this.updateBestScore();
     this.ui.setDefeat({
       level: this.levelNumber,
       progress: clamp(this.crowd.position.z / this.stopZ, 0, 1),
       cause,
+      score: this.score,
     });
     // Con che potenza si è arrivati e dove si è persa la folla: senza, il game
     // over dice solo dove ci si è fermati.
@@ -683,6 +717,7 @@ export class Game {
     this.state = 'playing';
 
     this.ui.setLevel(number);
+    this.ui.setScore(this.score);
     this.updateBest();
     this.ui.setCount(this.crowd.count);
     this.ui.setRelics(this.relics);
@@ -713,10 +748,19 @@ export class Game {
       relics: this.relics.map((relic) => relic.id),
       z,
       shield: this.run.shieldCharges,
+      score: this.score,
       lost: this.losses,
       levelLost: this.levelLosses,
       won,
     });
+  }
+
+  /** Record dei punti: si salva a fine run, vittoria finale compresa. */
+  updateBestScore() {
+    if (this.score <= (this.best.score ?? 0)) return;
+    this.best = { ...this.best, score: this.score };
+    writeBest(this.best);
+    this.ui.setRecord(this.best);
   }
 
   /**
@@ -821,6 +865,7 @@ export class Game {
     this.relics = [];
     this.losses = createLosses();
     this.levelLosses = createLosses();
+    this.score = 0;
     this.shotDamage = 0;
     this.ui.resetPerf();
   }
@@ -844,9 +889,10 @@ export class Game {
     if (!saved) return false;
 
     this.resetRun();
-    // Perdite già avute prima della ricarica: il riepilogo di fine run le conta
-    // tutte, non solo quelle dopo la ripresa.
+    // Perdite e punti già avuti prima della ricarica: il riepilogo di fine run
+    // li conta tutti, non solo quelli dopo la ripresa.
     this.losses = saved.lost;
+    this.score = saved.score;
 
     for (const id of saved.relics) {
       const relic = RELICS.find((item) => item.id === id);
@@ -872,7 +918,7 @@ export class Game {
         boss.die();
         boss.update(1, this.elapsed);
       }
-      this.showVictory();
+      this.showRunResult();
       this.snapCamera();
       return true;
     }
