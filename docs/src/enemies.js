@@ -6,7 +6,73 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { clamp } from './utils.js';
+import { clamp, mergeColored } from './utils.js';
+
+/**
+ * Un nemico, due disegni: il corpo intero in una geometria con i colori nei
+ * vertici (corpo, testa, corna, spalline, cintura, bocca, zanne) e i pezzi
+ * accesi (occhi e brace sul petto) in una seconda geometria emissiva.
+ * Si costruiscono qui una volta sola: prima ogni nemico creava i suoi.
+ */
+const ENEMY = (() => {
+  const dark = '#7f1d1d';
+  const spike = '#fde68a';
+  const parts = [
+    { geometry: new THREE.CapsuleGeometry(0.26, 0.55, 4, 10), color: '#dc2626', position: [0, 0.53, 0] },
+    { geometry: new THREE.SphereGeometry(0.22, 12, 10), color: dark, position: [0, 1.1, 0] },
+    { geometry: new THREE.ConeGeometry(0.09, 0.3, 6), color: spike, position: [0.17, 1.33, 0], rotation: [0, 0, -0.35] },
+    { geometry: new THREE.ConeGeometry(0.09, 0.3, 6), color: spike, position: [-0.17, 1.33, 0], rotation: [0, 0, 0.35] },
+    // Spalline: appoggiate al corpo, sporgono appena dalla sagoma.
+    { geometry: new THREE.SphereGeometry(0.1, 8, 6), color: dark, position: [0.24, 0.82, 0] },
+    { geometry: new THREE.SphereGeometry(0.1, 8, 6), color: dark, position: [-0.24, 0.82, 0] },
+    { geometry: new THREE.BoxGeometry(0.4, 0.06, 0.3), color: '#450a0a', position: [0, 0.44, 0] },
+    // Bocca: una fessura scura sul muso, sotto gli occhi.
+    { geometry: new THREE.BoxGeometry(0.19, 0.055, 0.06), color: '#2a0505', position: [0, 1.0, 0.185] },
+    // Quattro zanne appese alla bocca: inclinate in avanti, così la luce le
+    // prende di lato e non restano nere controluce.
+    ...[-0.1, -0.033, 0.033, 0.1].map((x) => ({
+      geometry: new THREE.ConeGeometry(0.04, 0.11, 5),
+      color: '#fef3c7',
+      position: [x, 0.975, 0.2],
+      rotation: [Math.PI - 0.3, 0, 0],
+    })),
+  ];
+
+  // Pezzi accesi: il colore lo dà il materiale, quindi niente colore per vertice.
+  const eyeShape = new THREE.BoxGeometry(0.085, 0.055, 0.05);
+  const glowParts = [
+    // Due occhi sulla faccia, fuori dalla superficie della testa: a quella
+    // profondità la sfera è stretta, quindi si vedono sempre interi.
+    { geometry: eyeShape, position: [0.075, 1.145, 0.205] },
+    { geometry: eyeShape, position: [-0.075, 1.145, 0.205] },
+    // Brace sul petto: un rombo, più leggibile di un quadratino piatto.
+    {
+      geometry: new THREE.BoxGeometry(0.1, 0.1, 0.05),
+      position: [0, 0.8, 0.25],
+      rotation: [0, 0, Math.PI / 4],
+    },
+  ];
+
+  return {
+    geometry: mergeColored(parts),
+    material: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.55,
+      metalness: 0.1,
+      // Rosso cupo di fondo: stacca il nemico dal ponte notturno.
+      emissive: '#1a0505',
+      emissiveIntensity: 0.45,
+    }),
+    glow: mergeColored(glowParts),
+    glowMaterial: new THREE.MeshStandardMaterial({
+      color: '#fff7b0',
+      emissive: '#ffd60a',
+      // Abbastanza da leggersi come luce anche di giorno sul ponte chiaro.
+      emissiveIntensity: 2.4,
+      roughness: 0.35,
+    }),
+  };
+})();
 
 export class Enemy {
   constructor(parent, x, z) {
@@ -18,35 +84,10 @@ export class Enemy {
     this.group.position.set(x, 0, z);
     parent.add(this.group);
 
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 });
-    const darkMaterial = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.65 });
-    const eyeMaterial = new THREE.MeshStandardMaterial({
-      color: '#fef08a',
-      emissive: '#facc15',
-      emissiveIntensity: 1.4,
-      roughness: 0.4,
-    });
-
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.55, 4, 10), bodyMaterial);
-    body.position.y = 0.53;
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), darkMaterial);
-    head.position.y = 1.1;
-
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.06), eyeMaterial);
-    eye.position.set(0, 1.12, 0.2);
-
-    this.group.add(body, head, eye);
-
-    for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.3, 6),
-        new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.5 })
-      );
-      horn.position.set(side * 0.17, 1.32, 0);
-      horn.rotation.z = side * -0.35;
-      this.group.add(horn);
-    }
+    this.group.add(
+      new THREE.Mesh(ENEMY.geometry, ENEMY.material),
+      new THREE.Mesh(ENEMY.glow, ENEMY.glowMaterial)
+    );
 
     this.target = {
       x,

@@ -99,6 +99,54 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 /**
+ * Pezzi diversi in una sola geometria, ognuno col suo colore scritto nei
+ * vertici: un soldato o un nemico diventa una mesh sola, quindi un disegno
+ * solo per ogni pezzo visibile invece di uno per parte. Le parti non indicizzate
+ * non hanno bisogno di normali separate: `applyMatrix4` le ruota da solo.
+ *
+ * `parts` = [{ geometry, color, position?, rotation?, scale? }] (vettori [x,y,z])
+ */
+export function mergeColored(parts) {
+  const positions = [];
+  const normals = [];
+  const colors = [];
+  // Senza un colore da nessun pezzo (gusci accesi, occhi) il colore per vertice
+  // non serve: il materiale non lo legge e non si scrive.
+  const colored = parts.some((part) => part.color);
+  const color = new THREE.Color();
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+
+  for (const part of parts) {
+    const geometry = part.geometry.clone().toNonIndexed();
+    euler.set(...(part.rotation ?? [0, 0, 0]));
+    matrix.compose(
+      new THREE.Vector3(...(part.position ?? [0, 0, 0])),
+      quaternion.setFromEuler(euler),
+      new THREE.Vector3(...(part.scale ?? [1, 1, 1]))
+    );
+    geometry.applyMatrix4(matrix);
+
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    if (colored) color.set(part.color);
+    for (let i = 0; i < position.count; i += 1) {
+      positions.push(position.getX(i), position.getY(i), position.getZ(i));
+      normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      if (colored) colors.push(color.r, color.g, color.b);
+    }
+    geometry.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  if (colored) merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return merged;
+}
+
+/**
  * LabelSprite — testo sempre rivolto verso la camera.
  * Usa un canvas 384×192: il testo viene rimpicciolito finché non entra nella pill.
  * Un'istanza per etichetta (numero folla, HP barili, boss, pannelli, popup).

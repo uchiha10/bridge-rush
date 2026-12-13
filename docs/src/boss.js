@@ -12,7 +12,110 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatCompact, formatHpPercent, glowSprite, lerp } from './utils.js';
+import { LabelSprite, formatCompact, formatHpPercent, glowSprite, lerp, mergeColored } from './utils.js';
+
+/**
+ * Pezzi del boss che non si muovono, fusi una volta sola e riusati da ogni
+ * livello: una geometria per gruppo, con il colore di ogni pezzo nei vertici.
+ *
+ * - `body`: corpo e testa, senza colore per vertice: a tingerli è il materiale,
+ *   che cambia colore a ogni fase (vedi setPhase).
+ * - `details`: pancia, mascella, corna, spalline con spuntoni, zampe, denti e
+ *   sopracciglia. Il colore è quello vero, non cambia mai.
+ * - `eyes`: i due occhi accesi.
+ * - `bodyRim`, `armRim`: i gusci accesi, appena più grandi dei pezzi.
+ *
+ * Le braccia restano fuori: si alzano durante il colpo, quindi restano due mesh.
+ */
+const BOSS = (() => {
+  const dark = '#4c0f16';
+  const horn = '#fde68a';
+
+  // Corpo e testa: le stesse due geometrie servono anche ai gusci accesi.
+  const bodyShape = new THREE.CapsuleGeometry(1.45, 2.2, 8, 18);
+  const headShape = new THREE.SphereGeometry(1.05, 20, 16);
+
+  const body = mergeColored([
+    { geometry: bodyShape, position: [0, 2.55, 0] },
+    { geometry: headShape, position: [0, 5.15, 0] },
+  ]);
+
+  const bodyRim = mergeColored([
+    { geometry: bodyShape, position: [0, 2.55, 0], scale: [1.04, 1.04, 1.04] },
+    { geometry: headShape, position: [0, 5.15, 0], scale: [1.05, 1.05, 1.05] },
+  ]);
+
+  const details = mergeColored([
+    // Pancia
+    {
+      geometry: new THREE.SphereGeometry(1.5, 20, 16),
+      color: dark,
+      position: [0, 2.6, -0.18],
+      scale: [1, 0.86, 0.92],
+    },
+    // Mascella
+    { geometry: new THREE.BoxGeometry(1.1, 0.34, 0.6), color: dark, position: [0, 4.7, -0.85] },
+    ...[-1, 1].flatMap((side) => [
+      // Corna
+      {
+        geometry: new THREE.ConeGeometry(0.3, 1.2, 8),
+        color: horn,
+        position: [side * 0.72, 6.05, -0.1],
+        rotation: [0, 0, side * -0.38],
+      },
+      // Spalline, con uno spuntone che sporge verso l'alto.
+      { geometry: new THREE.SphereGeometry(0.85, 16, 12), color: dark, position: [side * 1.55, 4.0, 0] },
+      {
+        geometry: new THREE.ConeGeometry(0.16, 0.46, 7),
+        color: horn,
+        position: [side * 1.92, 4.5, 0],
+        rotation: [0, 0, side * -0.5],
+      },
+      // Zampe
+      { geometry: new THREE.CapsuleGeometry(0.5, 0.85, 4, 12), color: dark, position: [side * 0.78, 0.72, 0] },
+      // Sopracciglio, inclinato verso il centro: faccia arrabbiata.
+      {
+        geometry: new THREE.BoxGeometry(0.72, 0.16, 0.22),
+        color: dark,
+        position: [side * 0.45, 5.62, -0.86],
+        rotation: [0, 0, side * 0.28],
+      },
+    ]),
+    // Denti davanti alla mascella (z più avanti del suo bordo), appesi in giù.
+    ...[-0.3, -0.1, 0.1, 0.3].map((x) => ({
+      geometry: new THREE.ConeGeometry(0.1, 0.3, 5),
+      color: '#fef3c7',
+      position: [x, 4.66, -1.18],
+      rotation: [Math.PI, 0, 0],
+    })),
+  ]);
+
+  const eyeShape = new THREE.SphereGeometry(0.19, 12, 10);
+  const eyes = mergeColored([
+    { geometry: eyeShape, position: [0.4, 5.28, -0.96] },
+    { geometry: eyeShape, position: [-0.4, 5.28, -0.96] },
+  ]);
+
+  // Braccio e suo guscio usano la stessa capsula: il guscio è solo un po' più
+  // grande, e la scala la mette la mesh (vedi il costruttore).
+  const armShape = new THREE.CapsuleGeometry(0.42, 1.5, 4, 12);
+
+  return {
+    body,
+    bodyRim,
+    details,
+    eyes,
+    armShape,
+    detailMaterial: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.58,
+      metalness: 0.18,
+      // Rosso cupo di fondo: i dettagli non spariscono controluce.
+      emissive: '#1a0508',
+      emissiveIntensity: 0.35,
+    }),
+  };
+})();
 
 export class Boss {
   constructor(parent, { z, hp, level = 1, effects, onDamage, onDefeated, onWeakPoint }) {
@@ -46,8 +149,6 @@ export class Boss {
     parent.add(this.group);
 
     const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#a81c28', roughness: 0.45 });
-    const darkMaterial = new THREE.MeshStandardMaterial({ color: '#4c0f16', roughness: 0.6 });
-    const hornMaterial = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.45 });
     const eyeMaterial = new THREE.MeshStandardMaterial({
       color: '#fff7b0',
       emissive: '#facc15',
@@ -58,20 +159,13 @@ export class Boss {
     this.bodyMaterial = bodyMaterial;
     this.eyeMaterial = eyeMaterial;
 
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.45, 2.2, 8, 18), bodyMaterial);
-    body.position.y = 2.55;
-
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 16), darkMaterial);
-    belly.scale.set(1, 0.86, 0.92);
-    belly.position.set(0, 2.6, -0.18);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 16), bodyMaterial);
-    head.position.y = 5.15;
-
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.34, 0.6), darkMaterial);
-    jaw.position.set(0, 4.7, -0.85);
-
-    this.group.add(body, belly, head, jaw);
+    // Corpo, dettagli e occhi: tre mesh invece di una per pezzo. Il corpo cambia
+    // colore a ogni fase, i dettagli no.
+    this.group.add(
+      new THREE.Mesh(BOSS.body, bodyMaterial),
+      new THREE.Mesh(BOSS.details, BOSS.detailMaterial),
+      new THREE.Mesh(BOSS.eyes, eyeMaterial)
+    );
 
     // Bordi accesi: un guscio appena più grande, visto da dentro e in somma.
     // Costa un disegno per pezzo e stacca il boss dal fondo notturno senza
@@ -87,47 +181,24 @@ export class Boss {
     // viene chiamato in fondo al costruttore: qui non serve un valore.
     this.rimMaterial = rimMaterial;
 
-    const bodyRim = new THREE.Mesh(body.geometry, rimMaterial);
-    bodyRim.position.copy(body.position);
-    bodyRim.scale.setScalar(1.04);
+    this.group.add(new THREE.Mesh(BOSS.bodyRim, rimMaterial));
 
-    const headRim = new THREE.Mesh(head.geometry, rimMaterial);
-    headRim.position.copy(head.position);
-    headRim.scale.setScalar(1.05);
-
-    this.group.add(bodyRim, headRim);
-
+    // Braccia: sono le uniche parti che si muovono (alzano il colpo), quindi
+    // restano una mesh per lato, con il loro guscio acceso.
     for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), eyeMaterial);
-      eye.position.set(side * 0.4, 5.28, -0.96);
-      this.group.add(eye);
-
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.2, 8), hornMaterial);
-      horn.position.set(side * 0.72, 6.05, -0.1);
-      horn.rotation.z = side * -0.38;
-      this.group.add(horn);
-
-      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 12), darkMaterial);
-      shoulder.position.set(side * 1.55, 4.0, 0);
-      this.group.add(shoulder);
-
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.5, 4, 12), bodyMaterial);
+      const arm = new THREE.Mesh(BOSS.armShape, bodyMaterial);
       arm.position.set(side * 2.15, 2.75, 0);
       arm.rotation.z = side * 0.3;
-      this.group.add(arm);
 
-      const armRim = new THREE.Mesh(arm.geometry, rimMaterial);
+      const armRim = new THREE.Mesh(BOSS.armShape, rimMaterial);
       armRim.position.copy(arm.position);
       armRim.rotation.copy(arm.rotation);
       armRim.scale.setScalar(1.08);
-      this.group.add(armRim);
+
+      this.group.add(arm, armRim);
 
       if (side < 0) this.armLeft = arm;
       else this.armRight = arm;
-
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.85, 4, 12), darkMaterial);
-      leg.position.set(side * 0.78, 0.72, 0);
-      this.group.add(leg);
     }
 
     this.createLaneTelegraphs(parent);

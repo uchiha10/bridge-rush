@@ -9,9 +9,52 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, clamp, lerp, easeOutCubic } from './utils.js';
+import { LabelSprite, clamp, lerp, easeOutCubic, mergeColored } from './utils.js';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+/** Tre toni di divisa, alternati fra i soldati per non avere un blocco unico. */
+const BODY_COLORS = ['#2563eb', '#3b82f6', '#60a5fa'];
+
+/** Corpo del soldato: è l'unico pezzo che cambia con il tono della divisa. */
+const SOLDIER_BODY = new THREE.CapsuleGeometry(0.23, 0.48, 4, 10);
+
+/** Pezzi uguali per tutti i soldati: le geometrie si creano una volta sola. */
+const UNIFORM_PARTS = [
+  // Casco: mezza sfera schiacciata sopra la testa.
+  {
+    geometry: new THREE.SphereGeometry(0.2, 10, 8),
+    color: '#1e3a8a',
+    position: [0, 1.1, 0],
+    scale: [1, 0.6, 1],
+  },
+  // Visiera verso +Z (direzione di marcia).
+  { geometry: new THREE.BoxGeometry(0.26, 0.09, 0.06), color: '#1e293b', position: [0, 1.04, 0.17] },
+  { geometry: new THREE.SphereGeometry(0.095, 8, 6), color: '#1e40af', position: [0.225, 0.82, 0] },
+  { geometry: new THREE.SphereGeometry(0.095, 8, 6), color: '#1e40af', position: [-0.225, 0.82, 0] },
+  // Cintura: un anello attorno al corpo (raggio appena più grande), così si
+  // vede da ogni lato. Un cubo restava dentro il corpo e spariva da dietro.
+  {
+    geometry: new THREE.CylinderGeometry(0.245, 0.245, 0.055, 12, 1, true),
+    color: '#111827',
+    position: [0, 0.4, 0],
+  },
+  // Zaino alto sul dorso, così la cintura resta scoperta.
+  { geometry: new THREE.BoxGeometry(0.28, 0.3, 0.17), color: '#1d4ed8', position: [0, 0.68, -0.22] },
+  { geometry: new THREE.BoxGeometry(0.1, 0.1, 0.5), color: '#1e293b', position: [0.18, 0.6, 0.3] },
+];
+
+/**
+ * La divisa di un soldato in una sola geometria, col colore di ogni pezzo nei
+ * vertici. La testa sta fuori, con un materiale suo: con l'emissione unica
+ * della divisa la pelle diventava grigia.
+ */
+function buildUniform(bodyColor) {
+  return mergeColored([
+    { geometry: SOLDIER_BODY, color: bodyColor, position: [0, 0.47, 0] },
+    ...UNIFORM_PARTS,
+  ]);
+}
 
 /** Offset locali (x, z) dei soldati in una spirale circolare compatta. */
 function buildFormation(count, cfg) {
@@ -49,50 +92,28 @@ export class Crowd {
     this.radius = 0.5;
     this.soldiers = [];
 
-    /* ----------------------------- materiali ---------------------------- */
-    this.geometry = {
-      body: new THREE.CapsuleGeometry(0.23, 0.48, 4, 10),
-      head: new THREE.SphereGeometry(0.185, 12, 10),
-      gun: new THREE.BoxGeometry(0.1, 0.1, 0.5),
-      pack: new THREE.BoxGeometry(0.3, 0.32, 0.16),
-      visor: new THREE.BoxGeometry(0.26, 0.09, 0.06),
-    };
-
-    this.material = {
+    /* ----------------------------- soldati ------------------------------ */
+    // Tre geometrie, una per tono di divisa: il colore è nei vertici.
+    this.soldierGeometry = BODY_COLORS.map((color) => buildUniform(color));
+    this.soldierMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true,
       // Un filo di emissione: di notte le divise restano leggibili sul ponte
       // scuro senza aggiungere luci alla scena.
-      bodies: [
-        new THREE.MeshStandardMaterial({
-          color: '#2563eb',
-          emissive: '#1e40af',
-          emissiveIntensity: 0.35,
-          roughness: 0.5,
-          metalness: 0.15,
-        }),
-        new THREE.MeshStandardMaterial({
-          color: '#3b82f6',
-          emissive: '#1e40af',
-          emissiveIntensity: 0.35,
-          roughness: 0.5,
-          metalness: 0.15,
-        }),
-        new THREE.MeshStandardMaterial({
-          color: '#60a5fa',
-          emissive: '#1d4ed8',
-          emissiveIntensity: 0.35,
-          roughness: 0.5,
-          metalness: 0.15,
-        }),
-      ],
-      head: new THREE.MeshStandardMaterial({ color: '#ffd9b3', roughness: 0.8 }),
-      dark: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.4 }),
-      pack: new THREE.MeshStandardMaterial({
-        color: '#1d4ed8',
-        emissive: '#172554',
-        emissiveIntensity: 0.4,
-        roughness: 0.7,
-      }),
-    };
+      emissive: '#0a1730',
+      emissiveIntensity: 0.4,
+      roughness: 0.5,
+      metalness: 0.15,
+    });
+    // Testa e pelle: materiale a parte, caldo, senza la tinta blu della divisa.
+    this.headGeometry = new THREE.SphereGeometry(0.185, 12, 10);
+    // L'emissione è calda e un po' alta: la luce della notte è blu e senza
+    // questa la faccia andava al viola.
+    this.headMaterial = new THREE.MeshStandardMaterial({
+      color: '#ffd9b3',
+      emissive: '#4a2410',
+      emissiveIntensity: 0.45,
+      roughness: 0.85,
+    });
 
     /* ------------------------- ombra e contatore ------------------------ */
     // Ombra "morbida" con gradiente radiale: senza il bordo netto del cerchio
@@ -205,24 +226,12 @@ export class Crowd {
   createSoldier(index) {
     const group = new THREE.Group();
 
-    const body = new THREE.Mesh(this.geometry.body, this.material.bodies[index % 3]);
-    body.position.y = 0.47;
-
-    const head = new THREE.Mesh(this.geometry.head, this.material.head);
+    // Due mesh per soldato: divisa e testa. La geometria della divisa cambia
+    // solo per il tono.
+    const geometry = this.soldierGeometry[index % this.soldierGeometry.length];
+    const head = new THREE.Mesh(this.headGeometry, this.headMaterial);
     head.position.y = 1.04;
-
-    // Visiera verso +Z (direzione di marcia): la camera è dietro, quindi
-    // si vede soprattutto lo zaino. Dettagli piccoli ma leggibili.
-    const visor = new THREE.Mesh(this.geometry.visor, this.material.dark);
-    visor.position.set(0, 1.06, 0.16);
-
-    const pack = new THREE.Mesh(this.geometry.pack, this.material.pack);
-    pack.position.set(0, 0.62, -0.22);
-
-    const gun = new THREE.Mesh(this.geometry.gun, this.material.dark);
-    gun.position.set(0.18, 0.6, 0.3);
-
-    group.add(body, head, visor, pack, gun);
+    group.add(new THREE.Mesh(geometry, this.soldierMaterial), head);
     this.group.add(group);
 
     return {
