@@ -104,6 +104,41 @@ describe('riepilogo della run finita', () => {
     expect(calls.setRunSummary.losses).toMatchObject({ pannello: 75, patto: 25 });
   });
 
+  test('il danno del riepilogo non include il fuoco rapido', () => {
+    const game = started(60);
+    // Cadenza oltre il tetto: lì il rateo in più diventa danno, quindi il
+    // fuoco rapido cambierebbe il danno per colpo.
+    game.run.fireRateMul = 20;
+    game.update(DT);
+    const damage = game.shotDamage;
+
+    game.boostTimer = 10;
+    game.update(DT);
+
+    // Il gioco ne tiene conto, il riepilogo no: vale la build, non il bonus.
+    expect(game.bullets.damage).toBeGreaterThan(damage);
+    expect(game.shotDamage).toBe(damage);
+
+    game.crowd.setCount(10);
+    game.damageCrowd(10, null, null, 'barile');
+
+    expect(calls.setRunSummary.damage).toBe(damage);
+  });
+
+  test('la cadenza del riepilogo non include il fuoco rapido', () => {
+    const game = started(60);
+    // Sotto il tetto il fuoco rapido raddoppia le salve: il riepilogo no.
+    game.run.fireRateMul = 3;
+    game.boostTimer = 10;
+    game.update(DT);
+
+    game.crowd.setCount(10);
+    game.damageCrowd(10, null, null, 'barile');
+
+    expect(calls.setRunSummary.rate).toBe(1 / volleyInterval(3));
+    expect(calls.setRunSummary.rate).not.toBe(1 / volleyInterval(3, 2));
+  });
+
   test('le perdite di prima della ricarica restano nel riepilogo', () => {
     const game = started(300);
     game.damageCrowd(12, null, null, 'barile');

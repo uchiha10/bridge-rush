@@ -438,7 +438,6 @@ export class UI {
       orda: "sopraffatta da un'orda",
       boss: 'colpita dallo slam del boss',
       pannello: 'azzerata da un pannello',
-      patto: 'svuotata da un patto',
     };
 
     this.defeatEyebrow.textContent = `Livello ${level}`;

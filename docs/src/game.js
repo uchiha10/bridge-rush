@@ -284,14 +284,11 @@ export class Game {
     // con le salve già al massimo il bonus conta come danno invece di sparire.
     // Gli HP di boss e barili ricevono lo stesso fattore (Level.overflow), e le
     // durate degli scontri restano quelle di progetto.
-    this.bullets.damage =
-      fireDamage(crowd.count) *
-      this.run.damageMul *
-      overflowDamage(
-        this.run.fireRateMul,
-        this.boostTimer > 0 ? CONFIG.combat.rapidFireMultiplier : 1
-      );
-    this.shotDamage = this.bullets.damage;
+    const baseDamage = fireDamage(crowd.count) * this.run.damageMul;
+    // Danno per colpo del riepilogo: senza fuoco rapido, come la cadenza che
+    // gli sta accanto. Il bonus è temporaneo e non descrive la build.
+    this.shotDamage = baseDamage * overflowDamage(this.run.fireRateMul);
+    this.bullets.damage = baseDamage * overflowDamage(this.run.fireRateMul, boost);
     this.bullets.update(dt, this.level.getTargets());
     // Un solo aggiornamento di etichette e barra HP per frame, con il danno
     // di tutti i proiettili già applicato.
