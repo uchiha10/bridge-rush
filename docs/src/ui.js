@@ -17,6 +17,15 @@ const PERF_HOT_BULLETS = 900;
 const PERF_WARN_FPS = 55;
 const PERF_HOT_FPS = 40;
 
+/** Secondi in cui l'effetto della reliquia toccata resta aperto. */
+const RELIC_TIP_MS = 6000;
+
+/** Moltiplicatore leggibile: 1,25 · 2,4 · 1.240. */
+function formatMultiplier(value) {
+  const rounded = Math.round((Number.isFinite(value) ? value : 1) * 100) / 100;
+  return rounded >= 1000 ? formatCompact(rounded) : String(rounded).replace('.', ',');
+}
+
 export class UI {
   constructor({ onStart, onResume, onRetry, onNext, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
     this.overlay = document.getElementById('overlay');
@@ -31,6 +40,11 @@ export class UI {
     this.countValue = document.getElementById('count-value');
     this.progressFill = document.getElementById('progress-fill');
     this.relicsElement = document.getElementById('relics');
+    this.buildLine = document.getElementById('build-line');
+    // Effetto della reliquia toccata: sul telefono sostituisce il tooltip.
+    this.relicTip = document.getElementById('relic-tip');
+    this.tipTimer = null;
+    this.tipRelicId = null;
 
     this.bossPanel = document.getElementById('boss-panel');
     this.bossFill = document.getElementById('boss-fill');
@@ -98,6 +112,7 @@ export class UI {
     this.lastBossHp = null;
     this.lastBossMaxHp = null;
     this.lastRelicsKey = '';
+    this.buildText = '';
     this.lastPerfFps = null;
     this.lastPerfBullets = null;
     // Estremi della run: null = nessun campione ancora (minimo sconosciuto).
@@ -114,7 +129,10 @@ export class UI {
     }
     this.overlay.classList.toggle('active', Boolean(name));
     this.hud.classList.toggle('visible', !name);
-    if (name) this.hideHint();
+    if (name) {
+      this.hideHint();
+      this.hideRelicTip();
+    }
   }
 
   /* -------------------------------- HUD ------------------------------- */
@@ -142,14 +160,72 @@ export class UI {
       counts.set(relic, (counts.get(relic) ?? 0) + 1);
     }
 
+    this.hideRelicTip();
     this.relicsElement.replaceChildren();
     for (const [relic, count] of counts) {
-      const chip = document.createElement('span');
+      const chip = document.createElement('button');
+      chip.type = 'button';
       chip.className = `relic-chip ${relic.rarity}`;
       chip.textContent = count > 1 ? `${relic.chip} ×${count}` : relic.chip;
       chip.title = `${relic.name} — ${relic.effect}`;
+      // Il tocco è il tooltip del telefono: apre l'effetto sotto le pill.
+      chip.setAttribute('aria-label', `${relic.name}: ${relic.effect}`);
+      chip.setAttribute('aria-expanded', 'false');
+      chip.setAttribute('aria-controls', 'relic-tip');
+      chip.addEventListener('click', () => this.toggleRelicTip(relic, count, chip));
       this.relicsElement.append(chip);
     }
+
+    this.buildLine.hidden = relics.length === 0;
+  }
+
+  /** Riga della build: danno e cadenza moltiplicati dalle reliquie. */
+  setBuild(stats) {
+    const text = `Danno ×${formatMultiplier(stats.damageMul)} · Cadenza ×${formatMultiplier(
+      stats.fireRateMul
+    )}`;
+    if (text === this.buildText) return;
+    this.buildText = text;
+    this.buildLine.textContent = text;
+  }
+
+  /**
+   * Mostra l'effetto della reliquia toccata. Un secondo tocco sulla stessa pill
+   * lo chiude, e dopo qualche secondo si chiude da solo: l'HUD non deve
+   * coprire il ponte a lungo.
+   */
+  toggleRelicTip(relic, count, chip) {
+    if (this.tipRelicId === relic.id) {
+      this.hideRelicTip();
+      return;
+    }
+
+    this.clearTipTimer();
+    for (const other of this.relicsElement.children) {
+      other.setAttribute('aria-expanded', 'false');
+    }
+    chip.setAttribute('aria-expanded', 'true');
+
+    const copies = count > 1 ? ` · ${count} copie` : '';
+    this.tipRelicId = relic.id;
+    this.relicTip.textContent = `${relic.name} — ${relic.effect}${copies}`;
+    this.relicTip.hidden = false;
+    this.tipTimer = setTimeout(() => this.hideRelicTip(), RELIC_TIP_MS);
+  }
+
+  hideRelicTip() {
+    this.clearTipTimer();
+    this.tipRelicId = null;
+    if (this.relicTip) this.relicTip.hidden = true;
+    for (const chip of this.relicsElement?.children ?? []) {
+      chip.setAttribute?.('aria-expanded', 'false');
+    }
+  }
+
+  clearTipTimer() {
+    if (!this.tipTimer) return;
+    clearTimeout(this.tipTimer);
+    this.tipTimer = null;
   }
 
   setProgress(value) {

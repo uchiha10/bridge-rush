@@ -28,8 +28,12 @@
         </div>
       </div>
 
-      <!-- Reliquie raccolte nella run: elementi roguelike -->
+      <!-- Reliquie raccolte nella run: elementi roguelike. Ogni pill è un
+           pulsante: il tocco mostra l'effetto, perché sul telefono il tooltip
+           del mouse non si apre. -->
       <div class="relics" id="relics" aria-label="Reliquie della run"></div>
+      <div class="build" id="build-line" hidden></div>
+      <p class="relic-tip" id="relic-tip" role="status" hidden></p>
 
       <div class="progress" aria-hidden="true">
         <div class="progress-fill" id="progress-fill"></div>

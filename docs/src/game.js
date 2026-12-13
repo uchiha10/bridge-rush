@@ -521,6 +521,7 @@ export class Game {
     applyRelic(this.run, relic);
     this.relics.push(relic);
     this.ui.setRelics(this.relics);
+    this.ui.setBuild(this.run);
     this.audio.play('relic');
 
     const rarity = RARITIES[relic.rarity];
@@ -644,6 +645,7 @@ export class Game {
     this.updateBest();
     this.ui.setCount(this.crowd.count);
     this.ui.setRelics(this.relics);
+    this.ui.setBuild(this.run);
     this.ui.setProgress(0);
     this.ui.hideBoss();
     this.ui.setBoost(false);

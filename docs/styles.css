@@ -184,17 +184,29 @@ body {
 }
 
 .relic-chip {
-  padding: 4px 9px;
+  /* È un pulsante: il tocco apre l'effetto (vedi ui.js). Padding un po' più
+     alto del testo per dare al dito un bersaglio vero. */
+  appearance: none;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: rgba(10, 22, 38, 0.62);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  font-family: inherit;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.12em;
+  line-height: 1.2;
   text-transform: uppercase;
   color: #e2e8f0;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.relic-chip:active {
+  transform: scale(0.94);
 }
 
 .relic-chip.common {
@@ -211,6 +223,35 @@ body {
   border-color: rgba(251, 191, 36, 0.7);
   color: #fde68a;
   box-shadow: 0 0 14px rgba(251, 191, 36, 0.25);
+}
+
+/* Pill con l'effetto aperto: bordo chiaro, così si vede quale si sta leggendo. */
+.relic-chip[aria-expanded='true'] {
+  border-color: rgba(226, 232, 240, 0.9);
+  color: #f8fafc;
+  box-shadow: 0 0 12px rgba(148, 197, 255, 0.4);
+}
+
+/* Riga della build: i moltiplicatori di danno e cadenza della run. */
+.build {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(147, 197, 253, 0.85);
+}
+
+/* Effetto della reliquia toccata: sta sotto le pill, non copre il ponte. */
+.relic-tip {
+  max-width: 92%;
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 197, 255, 0.4);
+  background: rgba(8, 18, 32, 0.94);
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e2e8f0;
 }
 
 .progress {
