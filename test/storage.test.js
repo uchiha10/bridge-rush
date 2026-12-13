@@ -83,6 +83,21 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     expect(readRun().shield).toBeNull();
   });
 
+  test('un checkpoint vecchio riparte dai punti dei livelli già vinti', () => {
+    // Prima della v54 il checkpoint non aveva `score`: 0 punti a metà run
+    // sembrava un errore. Si riparte dal minimo dei livelli vinti.
+    memory.set('bridgeRush.run', JSON.stringify({ level: 5, crowd: 90 }));
+    expect(readRun().score).toBe(4 * 10 + (1 + 2 + 3 + 4) * 500);
+
+    // Con il livello già vinto conta anche quello.
+    memory.set('bridgeRush.run', JSON.stringify({ level: 3, crowd: 40, won: true }));
+    expect(readRun().score).toBe(3 * 10 + (1 + 2 + 3) * 500);
+
+    // Un salvataggio nuovo dice i suoi punti, anche zero.
+    writeRun({ level: 5, crowd: 90, score: 0 });
+    expect(readRun().score).toBe(0);
+  });
+
   test('game over o nuova partita la cancellano', () => {
     writeRun({ level: 3, crowd: 12 });
     clearRun();

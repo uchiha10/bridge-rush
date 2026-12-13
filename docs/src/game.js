@@ -770,7 +770,8 @@ export class Game {
    */
   updateBest() {
     if (this.levelNumber > (this.best.level ?? 0)) {
-      this.best = { level: this.levelNumber, soldiers: this.crowd.count };
+      // Il record porta anche i punti: si tengono quelli già salvati.
+      this.best = { ...this.best, level: this.levelNumber, soldiers: this.crowd.count };
       writeBest(this.best);
     }
     this.ui.setRecord(this.best);

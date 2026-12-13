@@ -6,6 +6,8 @@
  * ambiente di test): ogni accesso è protetto e in caso di errore si torna ai
  * valori di default, senza rompere l'avvio del gioco.
  */
+import { CONFIG } from './config.js';
+
 const BEST_KEY = 'bridgeRush.best';
 const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
@@ -95,6 +97,21 @@ function readLosses(saved) {
 }
 
 /**
+ * Punti minimi di un checkpoint scritto prima della v54: quel salvataggio non
+ * aveva `score`, e chi riprendeva da metà run vedeva 0 punti come se non avesse
+ * mai vinto un livello. Si contano i livelli già vinti con un solo soldato e
+ * nessuna reliquia: il minimo che quella run aveva per forza, non un numero
+ * inventato.
+ */
+function scoreFloor(level, won) {
+  // Livelli già chiusi: il corrente conta solo se è vinto.
+  const past = level - (won ? 0 : 1);
+  const { soldier, level: step } = CONFIG.scoring;
+  // Somma dei livelli 1…past: soldati e livello di ogni vittoria.
+  return past * soldier + (step * past * (past + 1)) / 2;
+}
+
+/**
  * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
  * 0 = via), scudi ancora carichi (`shield`, null = salvataggio vecchio, che
  * riparte con tutti quelli delle reliquie), soldati persi per causa nella run
@@ -119,6 +136,10 @@ export function readRun() {
       : [];
     const savedZ = Number(raw.z);
     const shields = Number(raw.shield);
+    // `null` (salvataggio vecchio) resta `NaN`: con `Number()` diventerebbe 0,
+    // cioè "non ho punti" invece di "non li so".
+    const savedScore = raw.score == null ? NaN : Math.floor(Number(raw.score));
+    const won = raw.won === true;
     // Scudi assenti (salvataggio vecchio) o impossibili: null, cioè le cariche
     // piene delle reliquie.
     const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
@@ -129,10 +150,12 @@ export function readRun() {
       relics,
       z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
       shield,
-      score: Math.max(0, Math.floor(Number(raw.score) || 0)),
+      // Punteggio rotto, negativo o assente (checkpoint vecchio): si riparte dal
+      // minimo dei livelli vinti.
+      score: Number.isFinite(savedScore) && savedScore >= 0 ? savedScore : scoreFloor(level, won),
       lost: readLosses(raw.lost),
       levelLost: readLosses(raw.levelLost),
-      won: raw.won === true,
+      won,
     };
   } catch {
     return null;

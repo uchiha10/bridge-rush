@@ -68,6 +68,20 @@ describe('punti della run', () => {
   });
 });
 
+describe('record dei punti', () => {
+  test('entrare in un livello nuovo non cancella i punti del record', () => {
+    const game = newGame();
+    game.start();
+    game.score = 4200;
+    game.updateBestScore();
+
+    game.startLevel(2, 40);
+
+    expect(readBest().level).toBe(2);
+    expect(readBest().score).toBe(4200);
+  });
+});
+
 describe('traguardo finale', () => {
   test(`il boss del livello ${finalLevel} chiude la run`, () => {
     const game = newGame();
