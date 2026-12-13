@@ -32,9 +32,11 @@ const ui = new Proxy(
 const canvas = document.createElement('canvas');
 const DT = 1 / 60;
 
+const newGame = () => new Game({ canvas, ui, headless: true });
+
 /** Partita appena cominciata, con `count` soldati. */
 const started = (count) => {
-  const game = new Game({ canvas, ui, headless: true });
+  const game = newGame();
   game.start();
   game.crowd.setCount(count);
   return game;
@@ -100,6 +102,23 @@ describe('riepilogo della run finita', () => {
     expect(game.state).toBe('defeat');
     expect(game.losses.pannello).toBe(75);
     expect(calls.setRunSummary.losses).toMatchObject({ pannello: 75, patto: 25 });
+  });
+
+  test('le perdite di prima della ricarica restano nel riepilogo', () => {
+    const game = started(300);
+    game.damageCrowd(12, null, null, 'barile');
+    game.damageCrowd(5, null, null, 'orda');
+    game.saveRun();
+
+    // Scheda chiusa e riaperta: un Game nuovo riprende dal checkpoint.
+    const resumed = newGame();
+    expect(resumed.resume()).toBe(true);
+
+    resumed.crowd.setCount(5);
+    resumed.damageCrowd(5, null, null, 'barile');
+
+    expect(resumed.state).toBe('defeat');
+    expect(calls.setRunSummary.losses).toMatchObject({ barile: 17, orda: 5 });
   });
 
   test('una nuova run parte con il riepilogo azzerato', () => {

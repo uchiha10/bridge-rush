@@ -15,6 +15,7 @@ import { createWorld } from './world.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
 import {
+  LOSS_CAUSES,
   clearRun,
   readBest,
   readQuality,
@@ -39,7 +40,7 @@ const SAVE_SECONDS = 2;
 
 /** Perdite della run per causa: le voci del riepilogo di fine run. */
 function createLosses() {
-  return { barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 };
+  return Object.fromEntries(LOSS_CAUSES.map((cause) => [cause, 0]));
 }
 
 /** Secondi con la virgola e un decimale, per i popup dei bonus. */
@@ -707,6 +708,7 @@ export class Game {
       relics: this.relics.map((relic) => relic.id),
       z,
       shield: this.run.shieldCharges,
+      lost: this.losses,
       won,
     });
   }
@@ -835,6 +837,10 @@ export class Game {
     if (!saved) return false;
 
     this.resetRun();
+    // Perdite già avute prima della ricarica: il riepilogo di fine run le conta
+    // tutte, non solo quelle dopo la ripresa.
+    this.losses = saved.lost;
+
     for (const id of saved.relics) {
       const relic = RELICS.find((item) => item.id === id);
       if (!relic) continue;

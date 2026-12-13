@@ -10,6 +10,8 @@ const BEST_KEY = 'bridgeRush.best';
 const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
 const RUN_KEY = 'bridgeRush.run';
+/** Cause di perdita che il riepilogo di fine run conta (vedi Game.countLoss). */
+export const LOSS_CAUSES = ['barile', 'orda', 'boss', 'pannello', 'patto'];
 const LAST_ERROR_KEY = 'bridgeRush.lastError';
 // Righe del pannello: su un 360×640 il testo ha 267 px (42vh) e ogni riga 17,25
 // px, quindi 15. Se ne usano 13, così restano due righe di margine e un
@@ -79,9 +81,10 @@ export function writeBest(best) {
 /**
  * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
  * 0 = via), scudi ancora carichi (`shield`, null = salvataggio vecchio, che
- * riparte con tutti quelli delle reliquie) e `won` (livello già vinto: alla
- * ripresa si rivede la schermata di vittoria). La scena 3D non si salva: si
- * ricostruisce il livello e si riporta la folla al punto salvato.
+ * riparte con tutti quelli delle reliquie), soldati persi per causa (`lost`) e
+ * `won` (livello già vinto: alla ripresa si rivede la schermata di vittoria).
+ * La scena 3D non si salva: si ricostruisce il livello e si riporta la folla al
+ * punto salvato.
  * null = nessuna run da riprendere.
  */
 export function readRun() {
@@ -103,12 +106,21 @@ export function readRun() {
     // piene delle reliquie.
     const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
 
+    // Perdite per causa: solo numeri interi sopra zero, e solo le voci note.
+    // Un salvataggio vecchio non ce le ha: tutte a zero.
+    const lost = {};
+    for (const cause of LOSS_CAUSES) {
+      const count = Math.floor(Number(raw.lost?.[cause]));
+      lost[cause] = Number.isFinite(count) && count > 0 ? count : 0;
+    }
+
     return {
       level,
       crowd,
       relics,
       z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
       shield,
+      lost,
       won: raw.won === true,
     };
   } catch {
@@ -134,8 +146,8 @@ function compareRuns(a, b) {
  * rimasto indietro (o era appena ripartito dal via). A parità di avanzamento
  * vince il più recente, così folla, reliquie e scudi si aggiornano lo stesso.
  */
-export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, won = false }) {
-  const next = { level, crowd, relics, z, shield, won };
+export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, lost = {}, won = false }) {
+  const next = { level, crowd, relics, z, shield, lost, won };
   const current = readRun();
   if (current && compareRuns(current, next) > 0) return;
   write(RUN_KEY, JSON.stringify(next));

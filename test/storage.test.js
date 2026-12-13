@@ -39,13 +39,15 @@ describe('run salvata (checkpoint di inizio livello)', () => {
   });
 
   test('scritta e riletta torna identica', () => {
-    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, won: true });
+    const lost = { barile: 30, orda: 4, boss: 120, pannello: 0, patto: 12 };
+    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, lost, won: true });
     expect(readRun()).toEqual({
       level: 8,
       crowd: 42,
       relics: ['aegis', 'aegis', 'scope'],
       z: 137.5,
       shield: 1,
+      lost,
       won: true,
     });
 
@@ -59,6 +61,8 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 9, relics: [] }));
     expect(readRun().z).toBe(0);
     expect(readRun().shield).toBeNull();
+    // Senza perdite salvate il riepilogo parte da zero su ogni voce.
+    expect(readRun().lost).toEqual({ barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 });
 
     memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 9, z: -3, shield: -1 }));
     expect(readRun().z).toBe(0);
@@ -81,7 +85,17 @@ describe('run salvata (checkpoint di inizio livello)', () => {
 
   test('le reliquie non-stringa si scartano, il resto resta', () => {
     memory.set('bridgeRush.run', JSON.stringify({ level: 2, crowd: 7, relics: ['aegis', 3, null] }));
-    expect(readRun()).toEqual({ level: 2, crowd: 7, relics: ['aegis'], z: 0, shield: null, won: false });
+    // Il resto del checkpoint non c'entra con questa prova: bastano i tre campi.
+    expect(readRun()).toMatchObject({ level: 2, crowd: 7, relics: ['aegis'] });
+  });
+
+  test('le perdite salvate si rileggono, e il resto si scarta', () => {
+    memory.set(
+      'bridgeRush.run',
+      JSON.stringify({ level: 3, crowd: 9, lost: { barile: 7, patto: -4, boss: 'x', muro: 9 } })
+    );
+
+    expect(readRun().lost).toEqual({ barile: 7, orda: 0, boss: 0, pannello: 0, patto: 0 });
   });
 });
 
