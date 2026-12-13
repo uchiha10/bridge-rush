@@ -79,9 +79,23 @@ export function writeBest(best) {
 }
 
 /**
+ * Perdite per causa salvate: solo numeri interi sopra zero, e solo le voci
+ * note. Un salvataggio vecchio non le ha, quindi partono tutte da zero.
+ */
+function readLosses(saved) {
+  const losses = {};
+  for (const cause of LOSS_CAUSES) {
+    const count = Math.floor(Number(saved?.[cause]));
+    losses[cause] = Number.isFinite(count) && count > 0 ? count : 0;
+  }
+  return losses;
+}
+
+/**
  * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
  * 0 = via), scudi ancora carichi (`shield`, null = salvataggio vecchio, che
- * riparte con tutti quelli delle reliquie), soldati persi per causa (`lost`) e
+ * riparte con tutti quelli delle reliquie), soldati persi per causa nella run
+ * (`lost`) e nel livello in corso (`levelLost`), più
  * `won` (livello già vinto: alla ripresa si rivede la schermata di vittoria).
  * La scena 3D non si salva: si ricostruisce il livello e si riporta la folla al
  * punto salvato.
@@ -106,21 +120,14 @@ export function readRun() {
     // piene delle reliquie.
     const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
 
-    // Perdite per causa: solo numeri interi sopra zero, e solo le voci note.
-    // Un salvataggio vecchio non ce le ha: tutte a zero.
-    const lost = {};
-    for (const cause of LOSS_CAUSES) {
-      const count = Math.floor(Number(raw.lost?.[cause]));
-      lost[cause] = Number.isFinite(count) && count > 0 ? count : 0;
-    }
-
     return {
       level,
       crowd,
       relics,
       z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
       shield,
-      lost,
+      lost: readLosses(raw.lost),
+      levelLost: readLosses(raw.levelLost),
       won: raw.won === true,
     };
   } catch {
@@ -146,8 +153,17 @@ function compareRuns(a, b) {
  * rimasto indietro (o era appena ripartito dal via). A parità di avanzamento
  * vince il più recente, così folla, reliquie e scudi si aggiornano lo stesso.
  */
-export function writeRun({ level, crowd, relics = [], z = 0, shield = 0, lost = {}, won = false }) {
-  const next = { level, crowd, relics, z, shield, lost, won };
+export function writeRun({
+  level,
+  crowd,
+  relics = [],
+  z = 0,
+  shield = 0,
+  lost = {},
+  levelLost = {},
+  won = false,
+}) {
+  const next = { level, crowd, relics, z, shield, lost, levelLost, won };
   const current = readRun();
   if (current && compareRuns(current, next) > 0) return;
   write(RUN_KEY, JSON.stringify(next));

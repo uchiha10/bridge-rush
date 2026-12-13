@@ -83,6 +83,8 @@ export class UI {
     this.optionsBackButton = document.getElementById('btn-options-back');
 
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
+    // Perdite del livello appena vinto: una riga sotto i tre numeri.
+    this.victoryLosses = document.getElementById('victory-losses');
     this.victorySoldiers = document.getElementById('victory-soldiers');
     this.victoryLevel = document.getElementById('victory-level');
     this.victoryRelics = document.getElementById('victory-relics');
@@ -423,11 +425,19 @@ export class UI {
 
   /* ---------------------------- fine livello --------------------------- */
 
-  setVictory({ level, soldiers, relics }) {
+  setVictory({ level, soldiers, relics, losses }) {
     this.victoryEyebrow.textContent = `Livello ${level} completato`;
     this.victorySoldiers.textContent = String(soldiers);
     this.victoryLevel.textContent = String(level);
     this.victoryRelics.textContent = String(relics);
+
+    // Perdite del livello appena vinto: solo le voci che hanno tolto soldati,
+    // in una riga corta che su 320 px resta su una riga sola.
+    const parts = [];
+    if (losses.barile > 0) parts.push(`barili −${formatCompact(losses.barile)}`);
+    if (losses.boss > 0) parts.push(`slam −${formatCompact(losses.boss)}`);
+    this.victoryLosses.textContent = parts.join(' · ');
+    this.victoryLosses.hidden = parts.length === 0;
   }
 
   setDefeat({ level, progress, cause = null }) {

@@ -40,7 +40,8 @@ describe('run salvata (checkpoint di inizio livello)', () => {
 
   test('scritta e riletta torna identica', () => {
     const lost = { barile: 30, orda: 4, boss: 120, pannello: 0, patto: 12 };
-    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, lost, won: true });
+    const levelLost = { barile: 9, boss: 40 };
+    writeRun({ level: 8, crowd: 42, relics: ['aegis', 'aegis', 'scope'], z: 137.5, shield: 1, lost, levelLost, won: true });
     expect(readRun()).toEqual({
       level: 8,
       crowd: 42,
@@ -48,6 +49,7 @@ describe('run salvata (checkpoint di inizio livello)', () => {
       z: 137.5,
       shield: 1,
       lost,
+      levelLost: { barile: 9, orda: 0, boss: 40, pannello: 0, patto: 0 },
       won: true,
     });
 
@@ -63,6 +65,7 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     expect(readRun().shield).toBeNull();
     // Senza perdite salvate il riepilogo parte da zero su ogni voce.
     expect(readRun().lost).toEqual({ barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 });
+    expect(readRun().levelLost).toEqual({ barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 });
 
     memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 9, z: -3, shield: -1 }));
     expect(readRun().z).toBe(0);

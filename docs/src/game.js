@@ -107,8 +107,10 @@ export class Game {
     // folla (barile, orda, slam, pannello), invece della sola percentuale.
     this.lastCause = null;
     // Perdite per causa e danno dell'ultima salva: sono il riepilogo che si
-    // legge nel game over (vedi setRunSummary).
+    // legge nel game over (vedi setRunSummary). Le perdite sono della run e,
+    // divise, del livello in corso (per la riga della vittoria).
     this.losses = createLosses();
+    this.levelLosses = createLosses();
     this.shotDamage = 0;
     // Record salvato in localStorage (vedi storage.js).
     this.best = readBest();
@@ -531,7 +533,9 @@ export class Game {
   countLoss(cause, before) {
     if (!cause || this.losses[cause] === undefined) return;
     const lost = before - this.crowd.count;
-    if (lost > 0) this.losses[cause] += lost;
+    if (lost <= 0) return;
+    this.losses[cause] += lost;
+    this.levelLosses[cause] += lost;
   }
 
   /**
@@ -586,6 +590,8 @@ export class Game {
       level: this.levelNumber,
       soldiers: this.crowd.count,
       relics: this.relics.length,
+      // Del solo livello vinto, non della run (vedi countLoss).
+      losses: this.levelLosses,
     });
     this.ui.showScreen('victory');
   }
@@ -655,6 +661,8 @@ export class Game {
   startLevel(number, startCount = CONFIG.crowd.startCount) {
     this.levelNumber = number;
     this.createLevel(number);
+    // Le perdite del livello cominciano da zero: quelle della run restano.
+    this.levelLosses = createLosses();
 
     this.crowd.reset(startCount);
     this.bullets.reset();
@@ -706,6 +714,7 @@ export class Game {
       z,
       shield: this.run.shieldCharges,
       lost: this.losses,
+      levelLost: this.levelLosses,
       won,
     });
   }
@@ -811,6 +820,7 @@ export class Game {
     this.run = createRunStats();
     this.relics = [];
     this.losses = createLosses();
+    this.levelLosses = createLosses();
     this.shotDamage = 0;
     this.ui.resetPerf();
   }
@@ -874,6 +884,10 @@ export class Game {
     }
 
     this.startLevel(saved.level, saved.crowd);
+
+    // Le perdite del livello in corso tornano come erano: la riga della
+    // vittoria le mostra anche se il livello è stato ripreso.
+    this.levelLosses = saved.levelLost;
 
     // La folla riparte dal punto salvato. I trigger di pannelli, barili e
     // santuari guardano il passaggio della folla, quindi quelli dietro non si

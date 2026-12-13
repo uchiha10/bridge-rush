@@ -149,11 +149,30 @@ describe('riepilogo della run finita', () => {
     const resumed = newGame();
     expect(resumed.resume()).toBe(true);
 
+    // Anche le perdite del livello tornano: la vittoria le mostra.
+    expect(resumed.levelLosses.barile).toBe(12);
+
     resumed.crowd.setCount(5);
     resumed.damageCrowd(5, null, null, 'barile');
 
     expect(resumed.state).toBe('defeat');
     expect(calls.setRunSummary.losses).toMatchObject({ barile: 17, orda: 5 });
+  });
+
+  test('la vittoria riceve le perdite del solo livello', () => {
+    const game = started(300);
+    game.damageCrowd(40, null, null, 'barile');
+    game.damageCrowd(30, null, null, 'orda');
+    game.damageCrowd(20, null, null, 'boss');
+
+    game.showVictory();
+    expect(calls.setVictory).toMatchObject({ losses: { barile: 40, boss: 20 } });
+
+    // Livello dopo: la riga riparte da zero, le perdite della run restano.
+    game.startLevel(2, 100);
+    game.showVictory();
+    expect(calls.setVictory.losses).toMatchObject({ barile: 0, boss: 0 });
+    expect(game.losses.barile).toBe(40);
   });
 
   test('una nuova run parte con il riepilogo azzerato', () => {

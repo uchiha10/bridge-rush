@@ -5,9 +5,12 @@
  * run muore così le tre voci normali restano a zero, e senza questa non si
  * capirebbe dove sono finiti i soldati.
  *
+ * C'è anche la riga corta della vittoria, con le perdite del livello appena
+ * vinto: barili e slam in una riga sola.
+ *
  * La pagina è quella vera (`page-dom.js` legge `docs/index.html`), la UI è
- * quella vera: qui si prova solo il pezzo che decide numero, etichetta e
- * visibilità della quarta voce.
+ * quella vera: qui si prova solo il pezzo che decide numeri, etichetta e
+ * visibilità.
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { newUI, pageIds, restoreDocument } from './page-dom.js';
@@ -20,6 +23,14 @@ const summary = (losses) => ({
   rate: 2,
   relics: 1,
   losses: { barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0, ...losses },
+});
+
+/** Vittoria con le perdite del livello che interessano, il resto a zero. */
+const victory = (losses) => ({
+  level: 2,
+  soldiers: 30,
+  relics: 1,
+  losses: { barile: 0, boss: 0, ...losses },
 });
 
 describe('quarta voce del riepilogo', () => {
@@ -72,5 +83,46 @@ describe('quarta voce del riepilogo', () => {
 
     ui.setRunSummary(summary({ barile: 5 }));
     expect(ui.summaryOtherStat.hidden).toBe(true);
+  });
+});
+
+describe('riga delle perdite nella vittoria', () => {
+  test('nella pagina nasce nascosta', () => {
+    expect(pageIds.has('victory-losses')).toBe(true);
+    expect(pageIds.get('victory-losses').hidden).toBe(true);
+  });
+
+  test('mostra barili e slam del livello in una riga', () => {
+    const ui = newUI();
+    ui.setVictory(victory({ barile: 1200, boss: 40 }));
+
+    expect(ui.victoryLosses.hidden).toBe(false);
+    expect(ui.victoryLosses.textContent).toBe('barili −1,2 k · slam −40');
+  });
+
+  test('una voce a zero non compare', () => {
+    const ui = newUI();
+
+    ui.setVictory(victory({ boss: 62 }));
+    expect(ui.victoryLosses.textContent).toBe('slam −62');
+
+    ui.setVictory(victory({ barile: 143 }));
+    expect(ui.victoryLosses.textContent).toBe('barili −143');
+  });
+
+  test('senza perdite resta nascosta', () => {
+    const ui = newUI();
+    ui.setVictory(victory({}));
+
+    expect(ui.victoryLosses.hidden).toBe(true);
+  });
+
+  test('una vittoria dopo senza perdite la nasconde di nuovo', () => {
+    const ui = newUI();
+    ui.setVictory(victory({ barile: 12, boss: 40 }));
+    expect(ui.victoryLosses.hidden).toBe(false);
+
+    ui.setVictory(victory({}));
+    expect(ui.victoryLosses.hidden).toBe(true);
   });
 });
