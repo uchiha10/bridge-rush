@@ -80,10 +80,12 @@ export class Boss {
       color: '#ff4d5e',
       side: THREE.BackSide,
       transparent: true,
-      opacity: 0.32,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    // L'opacità la imposta setPhase da CONFIG.boss.phases[].rimOpacity, che
+    // viene chiamato in fondo al costruttore: qui non serve un valore.
+    this.rimMaterial = rimMaterial;
 
     const bodyRim = new THREE.Mesh(body.geometry, rimMaterial);
     bodyRim.position.copy(body.position);
@@ -350,6 +352,7 @@ export class Boss {
     this.bodyMaterial.color.set(config.color);
     this.bodyMaterial.emissive.set(config.color);
     this.bodyMaterial.emissiveIntensity = config.glow;
+    this.rimMaterial.opacity = config.rimOpacity;
     this.eyeMaterial.emissiveIntensity = 2 + phase * 0.6;
     this.phaseLabel.setText(config.name);
 

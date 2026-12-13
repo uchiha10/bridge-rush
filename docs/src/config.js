@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v47';
+export const VERSION = 'v48';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -378,12 +378,15 @@ export const CONFIG = {
     // Le fasi sotto possono sovrascrivere questi valori se necessario.
 
     // Soglie di fase (frazione di HP): sopra 66% fase 1, sopra 33% fase 2.
+    // `rimOpacity`: opacità del bordo acceso del corpo (boss.js). In fase 3
+    // il rosso è più cupo, quindi il bordo sale a 0,4 per staccarlo dal fondo.
     phaseThresholds: [0.66, 0.33],
     phases: [
       {
         name: 'FASE 1',
         color: '#a81c28',
         glow: 0.1,
+        rimOpacity: 0.32,
         attackInterval: 1.2,
         telegraph: 0.8,
         damageFraction: 0.3,
@@ -394,6 +397,7 @@ export const CONFIG = {
         name: 'FASE 2',
         color: '#841420',
         glow: 0.3,
+        rimOpacity: 0.32,
         attackInterval: 1.0,
         telegraph: 0.7,
         damageFraction: 0.3,
@@ -406,8 +410,9 @@ export const CONFIG = {
       },
       {
         name: 'FASE 3',
-        color: '#5d0e18',
+        color: '#6d1220',
         glow: 0.55,
+        rimOpacity: 0.4,
         attackInterval: 0.8,
         telegraph: 0.6,
         damageFraction: 0.3,

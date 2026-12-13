@@ -10,7 +10,7 @@
  * arriva mai con moduli vecchi. `main.js` ricarica una volta, solo dal menu,
  * quando il service worker nuovo prende il controllo.
  */
-const VERSION = 'v47';
+const VERSION = 'v48';
 const CACHE = `bridge-rush-${VERSION}`;
 
 // La shell: quello che serve per aprire il gioco senza rete.
