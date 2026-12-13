@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v54';
+export const VERSION = 'v55';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -124,8 +124,8 @@ export const CONFIG = {
     relic: 250,
     level: 500,
     // Traguardo: battere il boss di questo livello chiude la run, e il livello
-    // vinto non manda al successivo.
-    finalLevel: 12,
+    // vinto non manda al successivo. A 10 livelli la run dura circa 7 minuti.
+    finalLevel: 10,
   },
 
   /* ------------------------------------------------------------------ */
