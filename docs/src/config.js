@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v61';
+export const VERSION = 'v62';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -323,23 +323,32 @@ export const CONFIG = {
   /* Corsie che crollano                                                 */
   /* ------------------------------------------------------------------ */
   collapses: {
-    // Un tratto di corsia che cede, con un avviso prima: si schiva spostandosi
-    // in un'altra corsia. Dal livello 2 in poi, uno per livello. Usa le stesse
-    // tre corsie dello slam del boss (`CONFIG.boss.laneCenters`, `laneWidth`),
-    // ma non tocca il layout né il generatore casuale degli altri ostacoli.
+    // Tratti di corsia che cedono, con un avviso prima: si schivano spostandosi
+    // in un'altra corsia. Usa le stesse tre corsie dello slam del boss
+    // (`CONFIG.boss.laneCenters`, `laneWidth`), ma non tocca il layout né il
+    // generatore casuale degli altri ostacoli.
     fromLevel: 2,
-    length: 7, // lunghezza del tratto che cede
+    baseCount: 2, // al livello fromLevel
+    moreEvery: 3, // +1 ogni tre livelli (livelli 5, 8, ...)
+    maxCount: 4,
+    length: 7, // lunghezza di ogni tratto che cede
     warnDistance: 16, // metri prima del tratto in cui parte l'avviso
-    targetFraction: 0.45, // dove cercarlo lungo il ponte (frazione di endZ)
-    targetJitter: 16, // variazione della posizione, col suo rng
-    seed: 7331,
+    // I tratti si distribuiscono lungo il ponte tra queste due frazioni di
+    // endZ: ogni tratto pesca una posizione casuale dentro la sua fascia, così
+    // posizione e corsia cambiano a ogni tentativo (riprova compresa).
+    firstTarget: 0.15,
+    lastTarget: 0.85,
     minZ: 24, // non più vicino dell'inizio del ponte
     // Margini liberi oltre il tratto: pannelli e santuari più larghi perché la
     // scelta e i cartelli restano leggibili, barili e orde solo per non
-    // sovrapporsi.
+    // sovrapporsi. Se il ponte è troppo affollato si riprova con questi
+    // margini dimezzati (`relaxedScale`), mai sotto il tratto stesso. Tra due
+    // crolli l'avviso del secondo parte dopo che la folla ha superato il primo.
     panelClearance: 10,
     obstacleClearance: 8, // barili e orde
     shrineClearance: 14,
+    relaxedScale: 0.5,
+    collapseClearance: 20,
     // Frazione di folla persa se si è sulla corsia quando cede, mai meno di 1.
     lossFraction: 0.2,
   },

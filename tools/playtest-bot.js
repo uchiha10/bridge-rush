@@ -98,7 +98,15 @@ function steer() {
   const range = crash ? CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife : 12;
   const ahead = game.level.barrels.filter((b) => b.alive && b.z - z > 0.5 && b.z - z < range);
   const near = ahead.filter((b) => b.z - z < CRASH_SWERVE);
-  if (crash && near.length) return nearest(near).x;
+  if (crash) {
+    // Con `--crash` punta al barile vicino solo se la sua corsia non sta
+    // crollando: se crolla, prima si mette in salvo e ci torna superato il
+    // tratto.
+    const clear = near.filter(
+      (b) => !collapseX.some((x) => Math.abs(b.x - x) <= CONFIG.boss.laneWidth / 2)
+    );
+    if (clear.length) return nearest(clear).x;
+  }
   const danger = near.length ? near : ahead;
   const dangers = [...collapseX, ...danger.map((b) => b.x)];
   if (dangers.length) return farFrom(LANES, dangers);

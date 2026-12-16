@@ -21,6 +21,7 @@ import {
   bossEngageOverflow,
   bossEngagePower,
   bossHpForLevel,
+  collapseCount,
   trampleLoss,
 } from './balance.js';
 import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
@@ -169,10 +170,10 @@ export class Level {
       yield;
     }
 
-    // Corsia che crolla: dal livello 2, in un tratto libero. Il livello 1 non
-    // la ha e non consuma nemmeno un numero casuale in più.
+    // Corsie che crollano: dal livello 2, in tratti liberi. Il livello 1 non ne
+    // ha e non consuma nemmeno un numero casuale in più.
     if (this.number >= CONFIG.collapses.fromLevel) {
-      this.addCollapse(endZ);
+      this.addCollapses(endZ);
       yield;
     }
 
@@ -180,17 +181,17 @@ export class Level {
   }
 
   /**
-   * Aggiunge una corsia che crolla in un tratto libero vicino a
-   * `targetFraction` del ponte. Cerca con un proprio generatore casuale, così
-   * posizioni e premi degli altri ostacoli restano identici.
+   * Aggiunge le corsie che crollano del livello, distribuite lungo il ponte e
+   * messe in tratti liberi. Usa `Math.random`, non il generatore del livello:
+   * posizione e corsia cambiano a ogni tentativo, mentre gli altri ostacoli
+   * restano quelli del seed del livello.
    */
-  addCollapse(endZ) {
+  addCollapses(endZ) {
     const cfg = CONFIG.collapses;
-    const rng = mulberry32(cfg.seed + this.number * 977);
+    const count = collapseCount(this.number);
     const half = cfg.length / 2;
-    const target =
-      endZ * cfg.targetFraction + randRange(rng, -cfg.targetJitter, cfg.targetJitter);
-    const laneX = pick(rng, Object.values(CONFIG.boss.laneCenters));
+    const lanes = Object.values(CONFIG.boss.laneCenters);
+    const scales = [1, cfg.relaxedScale];
 
     const neighbors = [
       [this.panels, cfg.panelClearance],
@@ -198,33 +199,71 @@ export class Level {
       [this.hordes, cfg.obstacleClearance],
       [this.shrines, cfg.shrineClearance],
     ];
-    const isFree = (z) => {
+    const isFree = (z, scale) => {
       if (z - half < cfg.minZ || z + half > endZ) return false;
-      return neighbors.every(([objects, extra]) =>
-        objects.every((object) => Math.abs(z - object.z) >= half + extra)
+      const clear = (objects, extra) =>
+        objects.every((object) => Math.abs(z - object.z) >= half + extra * scale);
+      return (
+        neighbors.every(([objects, extra]) => clear(objects, extra)) &&
+        // La distanza tra due crolli non si accorcia mai: l'avviso del secondo
+        // deve partire dopo che la folla ha superato il primo.
+        this.collapses.every(
+          (object) => Math.abs(z - object.z) >= half + cfg.collapseClearance
+        )
       );
     };
 
-    let chosen = null;
-    for (let step = 0; step <= endZ && chosen === null; step += 1) {
-      const candidates = step === 0 ? [target] : [target + step, target - step];
-      for (const z of candidates) {
-        if (isFree(z)) {
-          chosen = z;
+    for (let i = 0; i < count; i += 1) {
+      // Ogni crollo ha la sua fascia del ponte e pesca a caso un punto libero
+      // al suo interno; se non ce ne sono, il più vicino fuori fascia.
+      const slot = (cfg.lastTarget - cfg.firstTarget) / count;
+      const from = endZ * (cfg.firstTarget + i * slot);
+      const to = endZ * (cfg.firstTarget + (i + 1) * slot);
+      const target = randRange(Math.random, from, to);
+
+      // Una corsia per crollo finché ce ne sono di libere: con tutte e tre
+      // usate (quarto crollo), si sceglie tra le due diverse dall'ultima.
+      const used = new Set(this.collapses.map((collapse) => collapse.laneX));
+      const free = lanes.filter((x) => !used.has(x));
+      const previous = this.collapses[this.collapses.length - 1]?.laneX;
+      const choices = free.length > 0 ? free : lanes.filter((x) => x !== previous);
+      const laneX = pick(Math.random, choices);
+
+      let chosen = null;
+      // Prima i margini pieni, poi quelli dimezzati se il ponte è affollato.
+      for (const scale of scales) {
+        const spots = [];
+        for (let z = from; z <= to; z += 1) {
+          if (isFree(z, scale)) spots.push(z);
+        }
+        if (spots.length > 0) {
+          chosen = spots[Math.floor(Math.random() * spots.length)];
           break;
         }
       }
-    }
-    if (chosen === null) return;
+      // Fascia senza posti liberi: si prende il più vicino fuori fascia.
+      for (const scale of scales) {
+        for (let step = 1; step <= endZ && chosen === null; step += 1) {
+          for (const z of [target + step, target - step]) {
+            if (isFree(z, scale)) {
+              chosen = z;
+              break;
+            }
+          }
+        }
+        if (chosen !== null) break;
+      }
+      if (chosen === null) continue;
 
-    this.collapses.push(
-      new Collapse(this.root, {
-        z: chosen,
-        laneX,
-        laneWidth: CONFIG.boss.laneWidth,
-        effects: this.effects,
-      })
-    );
+      this.collapses.push(
+        new Collapse(this.root, {
+          z: chosen,
+          laneX,
+          laneWidth: CONFIG.boss.laneWidth,
+          effects: this.effects,
+        })
+      );
+    }
   }
 
   /** Boss in fondo al ponte. */

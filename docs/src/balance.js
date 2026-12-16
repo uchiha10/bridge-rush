@@ -268,6 +268,13 @@ export function collapseLoss(count) {
   return Math.max(1, Math.ceil(count * CONFIG.collapses.lossFraction));
 }
 
+/** Quanti tratti di corsia crollano in un livello: due dal livello 2, uno in più ogni tre. */
+export function collapseCount(level) {
+  const { fromLevel, baseCount, moreEvery, maxCount } = CONFIG.collapses;
+  if (level < fromLevel) return 0;
+  return Math.min(maxCount, baseCount + Math.floor((level - fromLevel) / moreEvery));
+}
+
 /**
  * Premio di un barile, dato il sorteggio `roll` in [0, 1).
  *
