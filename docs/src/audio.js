@@ -197,6 +197,11 @@ export class GameAudio {
       case 'pact':
         this.tone({ from: 220, to: 110, duration: 0.4, type: 'sawtooth', gain: 0.09 });
         break;
+      // Corsia che sta per crollare: due bip brevi, come un allarme.
+      case 'collapse':
+        this.tone({ from: 700, to: 700, duration: 0.09, type: 'square', gain: 0.06 });
+        this.tone({ from: 700, to: 700, duration: 0.09, type: 'square', gain: 0.06, delay: 0.16 });
+        break;
       // Slam del boss a terra.
       case 'slam':
         this.tone({ from: 110, to: 45, duration: 0.34, type: 'sine', gain: 0.22 });

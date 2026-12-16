@@ -10,7 +10,7 @@
  * arriva mai con moduli vecchi. `main.js` ricarica una volta, solo dal menu,
  * quando il service worker nuovo prende il controllo.
  */
-const VERSION = 'v60';
+const VERSION = 'v61';
 const CACHE = `bridge-rush-${VERSION}`;
 
 // La shell: quello che serve per aprire il gioco senza rete.
@@ -35,6 +35,7 @@ const SHELL = [
   './src/boss.js',
   './src/panels.js',
   './src/barrels.js',
+  './src/collapse.js',
   './src/effects.js',
   './src/relics.js',
   './src/shrine.js',

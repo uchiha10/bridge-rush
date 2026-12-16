@@ -9,11 +9,12 @@
  * Senza renderer, mondo 3D, input, audio e HUD, che non toccano i numeri.
  *
  * Il bot è dichiarato, non bravo: prende sempre il lato migliore del pannello,
- * schiva le corsie dello slam e passa al centro dei santuari. `--crash` lo fa
- * puntare al barile più vicino solo negli ultimi metri: prima resta fuori dalla
- * linea di tiro (su tutto il raggio dei proiettili), altrimenti il fuoco lo
- * abbatte prima del contatto. `Math.random` è quello del seed, quindi due giri
- * con gli stessi argomenti danno gli stessi numeri.
+ * schiva le corsie dello slam e quelle che crollano, e passa al centro dei
+ * santuari. `--crash` lo fa puntare al barile più vicino solo negli ultimi
+ * metri: prima resta fuori dalla linea di tiro (su tutto il raggio dei
+ * proiettili), altrimenti il fuoco lo abbatte prima del contatto. `Math.random`
+ * è quello del seed, quindi due giri con gli stessi argomenti danno gli stessi
+ * numeri.
  *
  * Uso:
  *   bun tools/playtest-bot.js                 # fino al traguardo, barili schivati
@@ -85,17 +86,22 @@ function steer() {
   // Slam in arrivo: corsia libera, la più lontana da quelle colpite.
   if (attack) return farFrom(LANES, attack.lanes.map((name) => LANE_X[name]));
 
+  // Corsia che crolla: con l'avviso acceso (o il tratto già aperto) la folla
+  // resta fuori da quella corsia finché non l'ha superata.
+  const collapseX = (game.level.collapses ?? [])
+    .filter((c) => c.state !== 'idle' && z < c.z + c.length / 2 + 1)
+    .map((c) => c.laneX);
+
   // Con `--crash` conta tutto il raggio dei proiettili: un barile lontano è già
   // un bersaglio, quindi la folla deve restare fuori dalla sua linea di tiro
   // fin da subito, altrimenti lo abbatte prima di toccarlo.
   const range = crash ? CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife : 12;
   const ahead = game.level.barrels.filter((b) => b.alive && b.z - z > 0.5 && b.z - z < range);
-  if (ahead.length) {
-    const near = ahead.filter((b) => b.z - z < CRASH_SWERVE);
-    if (crash && near.length) return nearest(near).x;
-    const danger = near.length ? near : ahead;
-    return farFrom(LANES, danger.map((b) => b.x));
-  }
+  const near = ahead.filter((b) => b.z - z < CRASH_SWERVE);
+  if (crash && near.length) return nearest(near).x;
+  const danger = near.length ? near : ahead;
+  const dangers = [...collapseX, ...danger.map((b) => b.x)];
+  if (dangers.length) return farFrom(LANES, dangers);
 
   const panel = game.level.panels.find(
     (pair) => pair.active && pair.z - z > 0 && pair.z - z < 9
@@ -184,10 +190,12 @@ console.log(
     pad('boss', 6, true),
     pad('HP boss', 10, true),
     pad('scontro', 8, true),
+    pad('tempo', 7, true),
     pad('barili', 7, true),
     pad('perdite barile', 15, true),
     pad('orde', 5, true),
     pad('slam', 5, true),
+    pad('crolli', 6, true),
     pad('esito', 6, true),
   ].join(' ')
 );
@@ -202,10 +210,12 @@ for (const row of rows) {
       pad(row.boss ? row.boss.crowd : '—', 6, true),
       pad(row.boss ? formatCompact(row.boss.hp) : '—', 10, true),
       pad(row.boss ? fixed(row.fight) : '—', 8, true),
+      pad(fixed(row.time, 1), 7, true),
       pad(`${row.contacts.length}/${row.barrels}`, 7, true),
       pad(contacts, 15, true),
       pad(row.loss.orda ?? 0, 5, true),
       pad(row.loss.boss ?? 0, 5, true),
+      pad(row.loss.crollo ?? 0, 6, true),
       pad(row.result, 6, true),
     ].join(' ')
   );
@@ -213,9 +223,10 @@ for (const row of rows) {
 
 const barrelLosses = rows.reduce((sum, row) => sum + (row.loss.barile ?? 0), 0);
 const hordeLosses = rows.reduce((sum, row) => sum + (row.loss.orda ?? 0), 0);
+const collapseLosses = rows.reduce((sum, row) => sum + (row.loss.crollo ?? 0), 0);
 console.log(
   `\nBarili travolti: ${barrelLosses} soldati persi · orde: ${hordeLosses}` +
-    ` · livelli persi: ${defeated}/${rows.length}`
+    ` · crolli: ${collapseLosses} · livelli persi: ${defeated}/${rows.length}`
 );
 
 // Durata: quanto tempo passa da "inizia" a boss caduto, boss compresi.

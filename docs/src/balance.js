@@ -259,6 +259,16 @@ export function trampleLoss(count, ratio, level = 1) {
 }
 
 /**
+ * Soldati persi se la corsia crolla sotto la folla: una frazione fissa
+ * (`CONFIG.collapses.lossFraction`), mai meno di 1. Chi schiva non perde
+ * niente, quindi la difficoltà degli altri ostacoli resta quella di prima.
+ */
+export function collapseLoss(count) {
+  if (!(count > 0)) return 0;
+  return Math.max(1, Math.ceil(count * CONFIG.collapses.lossFraction));
+}
+
+/**
  * Premio di un barile, dato il sorteggio `roll` in [0, 1).
  *
  * Reliquia (rara) → fuoco rapido → soldati. Un barile corazzato paga più

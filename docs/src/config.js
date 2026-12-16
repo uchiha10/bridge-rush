@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v60';
+export const VERSION = 'v61';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
@@ -317,6 +317,31 @@ export const CONFIG = {
     barricadeSpread: 1.9, // distanza fra i due barili dello sbarramento
     rapidFireChance: 0.45, // altrimenti il bonus è "+soldati"
     relicChance: 0.18, // barile speciale: rilascia una reliquia casuale
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* Corsie che crollano                                                 */
+  /* ------------------------------------------------------------------ */
+  collapses: {
+    // Un tratto di corsia che cede, con un avviso prima: si schiva spostandosi
+    // in un'altra corsia. Dal livello 2 in poi, uno per livello. Usa le stesse
+    // tre corsie dello slam del boss (`CONFIG.boss.laneCenters`, `laneWidth`),
+    // ma non tocca il layout né il generatore casuale degli altri ostacoli.
+    fromLevel: 2,
+    length: 7, // lunghezza del tratto che cede
+    warnDistance: 16, // metri prima del tratto in cui parte l'avviso
+    targetFraction: 0.45, // dove cercarlo lungo il ponte (frazione di endZ)
+    targetJitter: 16, // variazione della posizione, col suo rng
+    seed: 7331,
+    minZ: 24, // non più vicino dell'inizio del ponte
+    // Margini liberi oltre il tratto: pannelli e santuari più larghi perché la
+    // scelta e i cartelli restano leggibili, barili e orde solo per non
+    // sovrapporsi.
+    panelClearance: 10,
+    obstacleClearance: 8, // barili e orde
+    shrineClearance: 14,
+    // Frazione di folla persa se si è sulla corsia quando cede, mai meno di 1.
+    lossFraction: 0.2,
   },
 
   /* ------------------------------------------------------------------ */

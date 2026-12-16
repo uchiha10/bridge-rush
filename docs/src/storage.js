@@ -13,7 +13,7 @@ const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
 const RUN_KEY = 'bridgeRush.run';
 /** Cause di perdita che il riepilogo di fine run conta (vedi Game.countLoss). */
-export const LOSS_CAUSES = ['barile', 'orda', 'boss', 'pannello', 'patto'];
+export const LOSS_CAUSES = ['barile', 'orda', 'boss', 'pannello', 'patto', 'crollo'];
 const LAST_ERROR_KEY = 'bridgeRush.lastError';
 // Righe del pannello: su un 360×640 il testo ha 267 px (42vh) e ogni riga 17,25
 // px, quindi 15. Se ne usano 13, così restano due righe di margine e un

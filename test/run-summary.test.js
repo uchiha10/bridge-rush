@@ -57,7 +57,7 @@ describe('riepilogo della run finita', () => {
     // Una causa senza voce nel riepilogo non crea una riga in più.
     game.damageCrowd(3, null, null, 'sconosciuta');
 
-    expect(game.losses).toEqual({ barile: 12, orda: 6, boss: 40, pannello: 0, patto: 0 });
+    expect(game.losses).toEqual({ barile: 12, orda: 6, boss: 40, pannello: 0, patto: 0, crollo: 0 });
     expect(game.crowd.count).toBe(300 - 61);
   });
 
@@ -85,7 +85,7 @@ describe('riepilogo della run finita', () => {
       damage,
       rate: 1 / volleyInterval(1),
       relics: 0,
-      losses: { barile: 20, orda: 0, boss: 0, pannello: 0, patto: 0 },
+      losses: { barile: 20, orda: 0, boss: 0, pannello: 0, patto: 0, crollo: 0 },
     });
   });
 
@@ -180,7 +180,7 @@ describe('riepilogo della run finita', () => {
     game.damageCrowd(10, null, null, 'orda');
     game.start();
 
-    expect(game.losses).toEqual({ barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0 });
+    expect(game.losses).toEqual({ barile: 0, orda: 0, boss: 0, pannello: 0, patto: 0, crollo: 0 });
     expect(game.shotDamage).toBe(0);
   });
 });

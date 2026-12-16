@@ -456,6 +456,7 @@ export class UI {
     // in una riga corta che su 320 px resta su una riga sola.
     const parts = [];
     if (losses.barile > 0) parts.push(`barili −${formatCompact(losses.barile)}`);
+    if (losses.crollo > 0) parts.push(`crolli −${formatCompact(losses.crollo)}`);
     if (losses.boss > 0) parts.push(`slam −${formatCompact(losses.boss)}`);
     this.victoryLosses.textContent = parts.join(' · ');
     this.victoryLosses.hidden = parts.length === 0;
@@ -469,6 +470,7 @@ export class UI {
       orda: "sopraffatta da un'orda",
       boss: 'colpita dallo slam del boss',
       pannello: 'azzerata da un pannello',
+      crollo: 'inghiottita da una corsia crollata',
     };
 
     this.defeatEyebrow.textContent = `Livello ${level} · ${formatCompact(score)} punti`;
@@ -505,10 +507,14 @@ export class UI {
     // capirebbe dove sono finiti i soldati.
     const panels = losses.pannello;
     const pact = losses.patto;
-    const other = panels + pact;
+    const collapses = losses.crollo ?? 0;
+    const other = panels + pact + collapses;
     this.summaryOtherStat.hidden = other === 0;
     this.summaryOther.textContent = formatCompact(other);
-    this.summaryOtherLabel.textContent =
-      panels > 0 && pact > 0 ? 'Pannelli/Patto' : panels > 0 ? 'Pannelli' : 'Patto';
+    const labels = [];
+    if (panels > 0) labels.push('Pannelli');
+    if (pact > 0) labels.push('Patto');
+    if (collapses > 0) labels.push('Crolli');
+    this.summaryOtherLabel.textContent = labels.join('/');
   }
 }

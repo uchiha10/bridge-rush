@@ -9,6 +9,7 @@ import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
 import { PanelPair, panelFlat } from './panels.js';
 import { Barrel } from './barrels.js';
+import { Collapse } from './collapse.js';
 import { Shrine } from './shrine.js';
 import { rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
@@ -76,6 +77,7 @@ export class Level {
     this.barrels = [];
     this.shrines = [];
     this.hordes = [];
+    this.collapses = [];
     this.boss = null;
     // Gli HP del boss si ricalcolano una volta all'ingaggio, con la folla
     // effettiva (vedi l'update): non con quella di inizio livello.
@@ -167,7 +169,62 @@ export class Level {
       yield;
     }
 
+    // Corsia che crolla: dal livello 2, in un tratto libero. Il livello 1 non
+    // la ha e non consuma nemmeno un numero casuale in più.
+    if (this.number >= CONFIG.collapses.fromLevel) {
+      this.addCollapse(endZ);
+      yield;
+    }
+
     this.built = true;
+  }
+
+  /**
+   * Aggiunge una corsia che crolla in un tratto libero vicino a
+   * `targetFraction` del ponte. Cerca con un proprio generatore casuale, così
+   * posizioni e premi degli altri ostacoli restano identici.
+   */
+  addCollapse(endZ) {
+    const cfg = CONFIG.collapses;
+    const rng = mulberry32(cfg.seed + this.number * 977);
+    const half = cfg.length / 2;
+    const target =
+      endZ * cfg.targetFraction + randRange(rng, -cfg.targetJitter, cfg.targetJitter);
+    const laneX = pick(rng, Object.values(CONFIG.boss.laneCenters));
+
+    const neighbors = [
+      [this.panels, cfg.panelClearance],
+      [this.barrels, cfg.obstacleClearance],
+      [this.hordes, cfg.obstacleClearance],
+      [this.shrines, cfg.shrineClearance],
+    ];
+    const isFree = (z) => {
+      if (z - half < cfg.minZ || z + half > endZ) return false;
+      return neighbors.every(([objects, extra]) =>
+        objects.every((object) => Math.abs(z - object.z) >= half + extra)
+      );
+    };
+
+    let chosen = null;
+    for (let step = 0; step <= endZ && chosen === null; step += 1) {
+      const candidates = step === 0 ? [target] : [target + step, target - step];
+      for (const z of candidates) {
+        if (isFree(z)) {
+          chosen = z;
+          break;
+        }
+      }
+    }
+    if (chosen === null) return;
+
+    this.collapses.push(
+      new Collapse(this.root, {
+        z: chosen,
+        laneX,
+        laneWidth: CONFIG.boss.laneWidth,
+        effects: this.effects,
+      })
+    );
   }
 
   /** Boss in fondo al ponte. */
@@ -409,6 +466,11 @@ export class Level {
         barrel.destroy(false); // nessun bonus: è stato travolto
         game.damageCrowd(lost, { x: barrel.x, z: barrel.z }, `-${formatCompact(lost)}`, 'barile');
       }
+    }
+
+    // --- Corsie che crollano: avviso, poi il tratto cede.
+    for (const collapse of this.collapses) {
+      collapse.update(dt, elapsed, crowd, game);
     }
 
     // --- Santuari: come i pannelli, si attivano attraversando la soglia.
