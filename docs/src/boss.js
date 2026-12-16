@@ -210,6 +210,8 @@ export class Boss {
     this.label = new LabelSprite({ height: 1.0, background: 'rgba(127, 29, 29, 0.94)' });
     this.labelText = formatHpPercent(this.hp, this.maxHp);
     this.label.setText(this.labelText);
+    // Al 100% il numero non dice nulla: compare dopo il primo colpo.
+    this.label.visible = false;
     // Un colpo per proiettile: etichetta e barra si aggiornano nel flush di
     // fine frame (flushHud), non a ogni hit.
     this.hpDirty = false;
@@ -401,6 +403,7 @@ export class Boss {
     this.hpDirty = false;
 
     const text = formatHpPercent(this.hp, this.maxHp);
+    this.label.visible = this.hp < this.maxHp;
     if (text !== this.labelText) {
       this.labelText = text;
       this.label.setText(text);

@@ -182,6 +182,8 @@ export class Barrel {
     this.maxHp = Math.max(1, hp);
     this.labelText = formatHpPercent(this.hp, this.maxHp);
     this.label.setText(this.labelText);
+    // Al 100% il numero non dice nulla: compare dopo il primo colpo.
+    this.label.visible = false;
     // Il testo si aggiorna nel flush di fine frame, non a ogni proiettile.
     this.labelDirty = false;
     this.label.position.y = 2.75;
@@ -251,6 +253,7 @@ export class Barrel {
     this.labelDirty = false;
 
     const text = formatHpPercent(this.hp, this.maxHp);
+    this.label.visible = this.hp < this.maxHp;
     if (text === this.labelText) return;
 
     this.labelText = text;

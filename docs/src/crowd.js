@@ -2,8 +2,8 @@
  * crowd.js — La folla giocabile.
  *
  * - `position` è il centro della squadra (avanza lungo Z, si sposta su X).
- * - I soldati sono mesh riciclate disposte in una formazione circolare
- *   compatta (spirale a angolo aureo) attorno al centro.
+ * - I soldati visibili sono 4 mesh istanziate (un corpo per tono di divisa e
+ *   la testa): 4 disegni in tutto, qualunque sia il numero visibile.
  * - Il numero vero (`count`) può superare le mesh visibili: il limite
  *   `maxVisibleSoldiers` protegge le prestazioni, il totale resta nel label.
  */
@@ -93,9 +93,7 @@ export class Crowd {
     this.soldiers = [];
 
     /* ----------------------------- soldati ------------------------------ */
-    // Tre geometrie, una per tono di divisa: il colore è nei vertici.
-    this.soldierGeometry = BODY_COLORS.map((color) => buildUniform(color));
-    this.soldierMaterial = new THREE.MeshStandardMaterial({
+    const soldierMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
       // Un filo di emissione: di notte le divise restano leggibili sul ponte
       // scuro senza aggiungere luci alla scena.
@@ -105,15 +103,31 @@ export class Crowd {
       metalness: 0.15,
     });
     // Testa e pelle: materiale a parte, caldo, senza la tinta blu della divisa.
-    this.headGeometry = new THREE.SphereGeometry(0.185, 12, 10);
+    // Il salto di quota è nella geometria: corpo e testa usano la stessa matrice.
+    const headGeometry = new THREE.SphereGeometry(0.185, 12, 10).translate(0, 1.04, 0);
     // L'emissione è calda e un po' alta: la luce della notte è blu e senza
     // questa la faccia andava al viola.
-    this.headMaterial = new THREE.MeshStandardMaterial({
+    const headMaterial = new THREE.MeshStandardMaterial({
       color: '#ffd9b3',
       emissive: '#4a2410',
       emissiveIntensity: 0.45,
       roughness: 0.85,
     });
+
+    // Tre corpi (un tono di divisa ciascuno) e una testa, tutti istanziati.
+    const capacity = CONFIG.crowd.maxVisibleSoldiers;
+    this.bodies = BODY_COLORS.map((color) =>
+      this.createInstances(buildUniform(color), soldierMaterial, capacity)
+    );
+    this.heads = this.createInstances(headGeometry, headMaterial, capacity);
+    this.instanced = [...this.bodies, this.heads];
+
+    // Oggetti di lavoro per comporre le matrici, riusati a ogni soldato.
+    this._matrix = new THREE.Matrix4();
+    this._position = new THREE.Vector3();
+    this._quaternion = new THREE.Quaternion();
+    this._euler = new THREE.Euler();
+    this._scale = new THREE.Vector3();
 
     /* ------------------------- ombra e contatore ------------------------ */
     // Ombra "morbida" con gradiente radiale: senza il bordo netto del cerchio
@@ -160,11 +174,9 @@ export class Crowd {
     this.targetX = 0;
     this.count = clamp(Math.floor(count), 0, CONFIG.crowd.maxCount);
 
-    for (const soldier of this.soldiers) {
-      soldier.group.visible = false;
-      soldier.appear = 0;
-      soldier.initialized = false;
-    }
+    // Stato nuovo: tutti ripartono dalla comparsa e dalla formazione esatta.
+    this.soldiers.length = 0;
+    this.visibleCount = 0;
 
     this.refreshFormation();
   }
@@ -181,35 +193,37 @@ export class Crowd {
   refreshFormation() {
     const cfg = CONFIG.crowd;
     const visible = Math.min(this.count, cfg.maxVisibleSoldiers);
+    const previous = this.visibleCount;
     this.visibleCount = visible;
 
     while (this.soldiers.length < visible) {
-      this.soldiers.push(this.createSoldier(this.soldiers.length));
+      this.soldiers.push({ x: 0, z: 0, targetX: 0, targetZ: 0, appear: 0, initialized: false });
     }
 
     const { points, radius } = buildFormation(visible, cfg);
 
-    for (let i = 0; i < this.soldiers.length; i += 1) {
+    for (let i = 0; i < visible; i += 1) {
       const soldier = this.soldiers[i];
-      const isVisible = i < visible;
-
-      if (soldier.group.visible !== isVisible) {
-        soldier.group.visible = isVisible;
-        if (isVisible) {
-          soldier.appear = 0;
-        } else {
-          // Quando torna visibile, riparte dalla posizione corretta della formazione.
-          soldier.initialized = false;
-        }
-      }
-      if (!isVisible) continue;
-
-      soldier.target.copy(points[i]);
+      // Chi entra ora parte da zero con la comparsa.
+      if (i >= previous) soldier.appear = 0;
+      soldier.targetX = points[i].x;
+      soldier.targetZ = points[i].y;
       if (!soldier.initialized) {
-        soldier.group.position.set(points[i].x, 0, points[i].y);
+        soldier.x = points[i].x;
+        soldier.z = points[i].y;
         soldier.initialized = true;
       }
     }
+    // Chi esce si ricolloca sulla formazione quando rientra.
+    for (let i = visible; i < previous; i += 1) this.soldiers[i].initialized = false;
+
+    // Il tono di un soldato è `indice % 3`: ogni corpo ha il suo numero di istanze.
+    this.bodies.forEach((body, tone) => {
+      body.count = Math.max(0, Math.ceil((visible - tone) / this.bodies.length));
+    });
+    this.heads.count = visible;
+    for (let i = 0; i < visible; i += 1) this.writeSoldier(i, 0);
+    for (const mesh of this.instanced) mesh.instanceMatrix.needsUpdate = true;
 
     this.radius = radius + 0.5;
 
@@ -223,23 +237,31 @@ export class Crowd {
     this.shadow.scale.set(shadowSize, shadowSize, 1);
   }
 
-  createSoldier(index) {
-    const group = new THREE.Group();
+  createInstances(geometry, material, capacity) {
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.count = 0;
+    // Le istanze si muovono: il volume va dichiarato a mano o spariscono.
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(mesh);
+    return mesh;
+  }
 
-    // Due mesh per soldato: divisa e testa. La geometria della divisa cambia
-    // solo per il tono.
-    const geometry = this.soldierGeometry[index % this.soldierGeometry.length];
-    const head = new THREE.Mesh(this.headGeometry, this.headMaterial);
-    head.position.y = 1.04;
-    group.add(new THREE.Mesh(geometry, this.soldierMaterial), head);
-    this.group.add(group);
+  /** Scrive la matrice dell'istanza del soldato `i`: corpo e testa insieme. */
+  writeSoldier(i, elapsed) {
+    const soldier = this.soldiers[i];
+    const appearEase = easeOutCubic(soldier.appear);
+    const bob = Math.sin(elapsed * 7 + i * 1.7) * 0.045;
 
-    return {
-      group,
-      target: new THREE.Vector2(0, 0),
-      appear: 0,
-      initialized: false,
-    };
+    this._position.set(soldier.x, bob + (1 - appearEase) * -0.5, soldier.z);
+    this._euler.set(0, 0, Math.sin(elapsed * 6 + i) * 0.05);
+    this._quaternion.setFromEuler(this._euler);
+    this._scale.setScalar(Math.max(0.001, appearEase));
+    this._matrix.compose(this._position, this._quaternion, this._scale);
+
+    const tone = i % this.bodies.length;
+    this.bodies[tone].setMatrixAt(Math.floor(i / this.bodies.length), this._matrix);
+    this.heads.setMatrixAt(i, this._matrix);
   }
 
   /* ------------------------------------------------------------------ */
@@ -260,15 +282,12 @@ export class Crowd {
     for (let i = 0; i < this.visibleCount; i += 1) {
       const soldier = this.soldiers[i];
       soldier.appear = Math.min(1, soldier.appear + dt * 5);
-      const appearEase = easeOutCubic(soldier.appear);
-      const bob = Math.sin(elapsed * 7 + i * 1.7) * 0.045;
-
-      soldier.group.position.x = lerp(soldier.group.position.x, soldier.target.x, smoothing);
-      soldier.group.position.z = lerp(soldier.group.position.z, soldier.target.y, smoothing);
-      soldier.group.position.y = bob + (1 - appearEase) * -0.5;
-      soldier.group.scale.setScalar(Math.max(0.001, appearEase));
-      soldier.group.rotation.z = Math.sin(elapsed * 6 + i) * 0.05;
+      soldier.x = lerp(soldier.x, soldier.targetX, smoothing);
+      soldier.z = lerp(soldier.z, soldier.targetZ, smoothing);
+      this.writeSoldier(i, elapsed);
     }
+
+    for (const mesh of this.instanced) mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -289,10 +308,6 @@ export class Crowd {
   /** Posizione di tiro del soldato `index` (0..visibleCount-1), scritta in `out`. */
   getFiringPoint(index, out) {
     const soldier = this.soldiers[index];
-    return out.set(
-      this.position.x + soldier.group.position.x,
-      0.84,
-      this.position.z + soldier.group.position.z
-    );
+    return out.set(this.position.x + soldier.x, 0.84, this.position.z + soldier.z);
   }
 }

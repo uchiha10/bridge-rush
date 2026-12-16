@@ -12,10 +12,21 @@
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
 import { RARITIES } from './relics.js';
-import { LabelSprite, glowSprite } from './utils.js';
+import { LabelSprite, glowSprite, mergeColored } from './utils.js';
 
 /** Proporzione dei cartelli del santuario: più larghi della pillola standard. */
 const LABEL_ASPECT = 3.4;
+
+/** Pezzi uguali per tutti i piedistalli: geometrie e materiale creati una volta. */
+const BASE_GEOMETRY = new THREE.CylinderGeometry(0.66, 0.82, 0.34, 6);
+const BEAM_GEOMETRY = new THREE.CylinderGeometry(0.52, 0.52, 2.9, 16, 1, true);
+const CRYSTAL_GEOMETRY = new THREE.OctahedronGeometry(0.46, 0);
+const RING_GEOMETRY = new THREE.RingGeometry(0.8, 1.0, 30);
+const STONE_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#243447',
+  roughness: 0.75,
+  metalness: 0.2,
+});
 
 export class Shrine {
   constructor(parent, { z, width, spread, relics, deferPedestals = false }) {
@@ -34,6 +45,12 @@ export class Shrine {
     );
     this.fadeMaterials = [];
     this.labels = [];
+    this.glows = [];
+    // Basi e fasci si fondono in una mesh sola per santuario (vedi rebuildStatic).
+    this.baseParts = [];
+    this.beamParts = [];
+    this.bases = null;
+    this.beams = null;
 
     this.group = new THREE.Group();
     this.group.position.z = z;
@@ -53,6 +70,16 @@ export class Shrine {
     stripe.position.y = 0.05;
     this.group.add(stripe);
 
+    // Fasci di luce: una mesh sola per santuario, colore della rarità nei
+    // vertici. Visti da fuori, basta la faccia esterna (FrontSide).
+    this.beamMaterial = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+    });
+    this.fadeMaterials.push({ material: this.beamMaterial, base: 0.13 });
+
     if (!deferPedestals) {
       relics.forEach((relic, index) => this.addPedestal(index));
     }
@@ -68,6 +95,19 @@ export class Shrine {
   addPedestal(index) {
     const x = (index - (this.relics.length - 1) / 2) * this.spread;
     this.choices.push(this.createPedestal(x, this.relics[index], index));
+    this.rebuildStatic();
+  }
+
+  /** Rifà le mesh unite di basi e fasci con i piedistalli creati finora. */
+  rebuildStatic() {
+    for (const mesh of [this.bases, this.beams]) {
+      if (!mesh) continue;
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    this.bases = new THREE.Mesh(mergeColored(this.baseParts), STONE_MATERIAL);
+    this.beams = new THREE.Mesh(mergeColored(this.beamParts), this.beamMaterial);
+    this.group.add(this.bases, this.beams);
   }
 
   createPedestal(x, relic, index) {
@@ -77,31 +117,10 @@ export class Shrine {
     group.position.x = x;
     this.group.add(group);
 
-    const stoneMaterial = new THREE.MeshStandardMaterial({
-      color: '#243447',
-      roughness: 0.75,
-      metalness: 0.2,
-    });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.82, 0.34, 6), stoneMaterial);
-    base.position.y = 0.17;
-    group.add(base);
-
-    // Colonna di luce colorata dalla rarità.
-    const beamMaterial = new THREE.MeshBasicMaterial({
-      color: rarity.color,
-      transparent: true,
-      opacity: 0.13,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.fadeMaterials.push({ material: beamMaterial, base: 0.13 });
-
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.52, 0.52, 2.9, 16, 1, true),
-      beamMaterial
-    );
-    beam.position.y = 1.6;
-    group.add(beam);
+    // Base e fascio vanno nelle mesh unite del santuario: qui si accumulano i
+    // pezzi nella posizione del piedistallo.
+    this.baseParts.push({ geometry: BASE_GEOMETRY, position: [x, 0.17, 0] });
+    this.beamParts.push({ geometry: BEAM_GEOMETRY, color: rarity.color, position: [x, 1.6, 0] });
 
     const crystalMaterial = new THREE.MeshStandardMaterial({
       color: rarity.color,
@@ -113,28 +132,31 @@ export class Shrine {
     });
     this.fadeMaterials.push({ material: crystalMaterial, base: 1 });
 
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crystalMaterial);
+    const crystal = new THREE.Mesh(CRYSTAL_GEOMETRY, crystalMaterial);
     crystal.position.y = 1.75;
     crystal.scale.y = 1.35;
     group.add(crystal);
 
-    // Alone attorno al cristallo: di notte il colore della rarità si legge da
-    // lontano, senza aggiungere una luce vera alla scena.
+    // Alone attorno al cristallo: rafforza il colore della rarità quando il
+    // santuario è vicino, senza aggiungere una luce vera alla scena. Compare
+    // insieme ai cartelli, così quelli lontani non lasciano macchie di colore.
     const crystalGlow = glowSprite(rarity.glow, 3.2, 0.3);
     crystalGlow.position.set(0, 1.75, -0.2);
     group.add(crystalGlow);
+    this.glows.push(crystalGlow);
     this.fadeMaterials.push({ material: crystalGlow.material, base: 0.3 });
 
+    // Anello piatto visto dall'alto: basta la faccia superiore (FrontSide),
+    // così Three lo disegna in una passata sola.
     const ringMaterial = new THREE.MeshBasicMaterial({
       color: rarity.color,
       transparent: true,
       opacity: 0.85,
-      side: THREE.DoubleSide,
       depthWrite: false,
     });
     this.fadeMaterials.push({ material: ringMaterial, base: 0.85 });
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 30), ringMaterial);
+    const ring = new THREE.Mesh(RING_GEOMETRY, ringMaterial);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.03;
     group.add(ring);
@@ -173,7 +195,7 @@ export class Shrine {
 
     // Prezzo del patto: solo le leggendarie lo hanno, e si legge prima di
     // attraversare il cancello (sotto l'effetto, dove non copre il nome).
-    const cost = this.costs[index] ?? 0;
+    const cost = this.costs[index];
     if (cost > 0) {
       const costLabel = new LabelSprite({
         height: 0.8,
@@ -223,7 +245,7 @@ export class Shrine {
 
     // Reliquia e prezzo insieme: chi chiama applica l'una e paga l'altro nello
     // stesso istante (il costo non deve restare appeso se la scelta è annullata).
-    return { relic: this.choices[best].relic, cost: this.costs[best] ?? 0 };
+    return { relic: this.choices[best].relic, cost: this.costs[best] };
   }
 
   update(dt, elapsed, crowdZ = 0) {
@@ -246,10 +268,13 @@ export class Shrine {
       if (this.hold <= 0) this.fade = Math.max(0, this.fade - dt * 1.7);
     }
 
+    const labelOpacity = this.fade * this.labelFade;
+    const labelsVisible = labelOpacity > 0.01;
     for (const label of this.labels) {
-      label.material.opacity = this.fade * this.labelFade;
-      label.visible = label.material.opacity > 0.01;
+      label.material.opacity = labelOpacity;
+      label.visible = labelsVisible;
     }
+    for (const glow of this.glows) glow.visible = labelsVisible;
 
     if (this.active) return;
 
