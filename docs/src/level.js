@@ -339,7 +339,6 @@ export class Level {
                 )
             : null,
         effects: this.effects,
-        radius: cfg.radius,
         onDestroyed: this.onBarrelDestroyed,
       })
     );

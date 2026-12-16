@@ -16,15 +16,95 @@
  *   HP rimasti (vedi CONFIG.barrels.trampleFraction).
  */
 import * as THREE from '../vendor/three.module.js';
-import { LabelSprite, formatHpPercent } from './utils.js';
+import { CONFIG } from './config.js';
+import { LabelSprite, formatHpPercent, mergeColored } from './utils.js';
 
 /** Colore del bonus: viola reliquia, oro fuoco rapido, verde soldati. */
 function bonusColor(kind) {
   return kind === 'relic' ? '#a855f7' : kind === 'rapidFire' ? '#fbbf24' : '#34d399';
 }
 
+const R = CONFIG.barrels.radius;
+
+/**
+ * Corpo del barile: fusto, coperchio e due fasce in una mesh sola, col colore
+ * nei vertici. Uguale per tutti i barili, si costruisce una volta sola.
+ */
+const BARREL_BODY = mergeColored([
+  { geometry: new THREE.CylinderGeometry(R * 0.86, R * 0.86, 1.5, 18), color: '#c2410c', position: [0, 0.75, 0] },
+  { geometry: new THREE.CylinderGeometry(R * 0.82, R * 0.82, 0.12, 18), color: '#7c2d12', position: [0, 1.52, 0] },
+  { geometry: new THREE.CylinderGeometry(R * 0.9, R * 0.9, 0.13, 18), color: '#7c2d12', position: [0, 0.36, 0] },
+  { geometry: new THREE.CylinderGeometry(R * 0.9, R * 0.9, 0.13, 18), color: '#7c2d12', position: [0, 1.14, 0] },
+]);
+
+const BARREL_BODY_MATERIAL = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.58,
+  metalness: 0.08,
+});
+
+/**
+ * Corazza del barile corazzato: guscio metallico trasparente e bordo dorato.
+ * Restano due mesh separate perché il bordo deve brillare; geometrie e
+ * materiali sono gli stessi per tutti i barili corazzati.
+ */
+const ARMOR_SHELL = new THREE.CylinderGeometry(R * 1.12, R * 1.12, 1.78, 18, 1, true);
+const ARMOR_SHELL_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#94a3b8',
+  metalness: 0.85,
+  roughness: 0.3,
+  transparent: true,
+  opacity: 0.72,
+  side: THREE.DoubleSide,
+});
+const ARMOR_TRIM = new THREE.CylinderGeometry(R * 1.17, R * 1.17, 0.11, 18);
+const ARMOR_TRIM_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#fbbf24',
+  emissive: '#b45309',
+  emissiveIntensity: 0.7,
+  roughness: 0.35,
+  metalness: 0.6,
+});
+
+/** Materiale acceso del simbolo: stesso colore del suo anello. */
+function symbolMaterial(kind) {
+  const color = bonusColor(kind);
+  return new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 1.4,
+    roughness: 0.3,
+    metalness: 0.2,
+  });
+}
+
+/**
+ * Simbolo del bonus: geometria e materiale una volta sola, uno per tipo.
+ * La reliquia è l'ottamero dei cristalli dei santuari.
+ */
+const SYMBOLS = {
+  soldiers: {
+    geometry: mergeColored([
+      { geometry: new THREE.BoxGeometry(0.14, 0.46, 0.14) },
+      { geometry: new THREE.BoxGeometry(0.46, 0.14, 0.14) },
+    ]),
+    material: symbolMaterial('soldiers'),
+  },
+  rapidFire: {
+    geometry: mergeColored([
+      { geometry: new THREE.ConeGeometry(0.15, 0.32, 4), position: [0, -0.11, 0], rotation: [Math.PI, 0, 0] },
+      { geometry: new THREE.BoxGeometry(0.12, 0.16, 0.12), position: [0, 0.15, 0], rotation: [0, 0, 0.55] },
+    ]),
+    material: symbolMaterial('rapidFire'),
+  },
+  relic: {
+    geometry: new THREE.OctahedronGeometry(0.24, 0).scale(1, 1.3, 1),
+    material: symbolMaterial('relic'),
+  },
+};
+
 export class Barrel {
-  constructor(parent, { z, x, hp, bonus, effects, radius, onDestroyed, armor = 0, armorHp = null }) {
+  constructor(parent, { z, x, hp, bonus, effects, onDestroyed, armor = 0, armorHp = null }) {
     this.z = z;
     this.x = x;
     this.hp = hp;
@@ -45,40 +125,12 @@ export class Barrel {
     this.group.position.set(x, 0, z);
     parent.add(this.group);
 
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      color: '#c2410c',
-      roughness: 0.55,
-      metalness: 0.15,
-    });
-    const bandMaterial = new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.6 });
-
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, 1.5, 18),
-      bodyMaterial
-    );
-    body.position.y = 0.75;
-
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, 0.12, 18),
-      bandMaterial
-    );
-    cap.position.y = 1.52;
-
-    this.group.add(body, cap);
-
-    for (const y of [0.36, 1.14]) {
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.9, radius * 0.9, 0.13, 18),
-        bandMaterial
-      );
-      band.position.y = y;
-      this.group.add(band);
-    }
+    this.group.add(new THREE.Mesh(BARREL_BODY, BARREL_BODY_MATERIAL));
 
     // Anello a terra, stesso colore del simbolo (bonusColor).
     const ringColor = bonusColor(bonus.kind);
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 1.02, radius * 1.28, 24),
+      new THREE.RingGeometry(R * 1.02, R * 1.28, 24),
       new THREE.MeshBasicMaterial({
         color: ringColor,
         transparent: true,
@@ -115,33 +167,13 @@ export class Barrel {
     this.armorMesh = null;
     this.armorTrim = null;
     if (!this.open) {
-      const armorMaterial = new THREE.MeshStandardMaterial({
-        color: '#94a3b8',
-        metalness: 0.85,
-        roughness: 0.3,
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
-      });
-      this.armorMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 1.12, radius * 1.12, 1.78, 18, 1, true),
-        armorMaterial
-      );
+      this.armorMesh = new THREE.Mesh(ARMOR_SHELL, ARMOR_SHELL_MATERIAL);
       this.armorMesh.position.y = 0.85;
       this.group.add(this.armorMesh);
 
       // Bordo dorato sulla corazza: secondo segnale, leggibile anche a
       // distanza quando il cartellino "×2" è troppo piccolo.
-      this.armorTrim = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 1.17, radius * 1.17, 0.11, 18),
-        new THREE.MeshStandardMaterial({
-          color: '#fbbf24',
-          emissive: '#b45309',
-          emissiveIntensity: 0.7,
-          roughness: 0.35,
-          metalness: 0.6,
-        })
-      );
+      this.armorTrim = new THREE.Mesh(ARMOR_TRIM, ARMOR_TRIM_MATERIAL);
       this.armorTrim.position.y = 1.7;
       this.group.add(this.armorTrim);
     }
@@ -160,7 +192,7 @@ export class Barrel {
     this.target = {
       x,
       z,
-      radius: radius + 0.28,
+      radius: R + 0.28,
       active: this.open,
       hit: (damage) => this.hit(damage),
     };
@@ -168,41 +200,11 @@ export class Barrel {
 
   /** Simbolo geometrico del bonus, sopra il barile. */
   createSymbol(bonus) {
-    const color = bonusColor(bonus.kind);
-    const material = new THREE.MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 1.4,
-      roughness: 0.3,
-      metalness: 0.2,
-    });
-
-    const group = new THREE.Group();
-    group.position.y = 2.05;
-
-    if (bonus.kind === 'soldiers') {
-      // Croce: la quantità fissa di soldati che lascia il barile.
-      const vertical = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), material);
-      const horizontal = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), material);
-      group.add(vertical, horizontal);
-    } else if (bonus.kind === 'rapidFire') {
-      // Saetta stilizzata: cono verso il basso e scintilla sopra.
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), material);
-      cone.rotation.x = Math.PI;
-      cone.position.y = -0.11;
-      const spark = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), material);
-      spark.position.y = 0.15;
-      spark.rotation.z = 0.55;
-      group.add(cone, spark);
-    } else {
-      // Reliquia: lo stesso ottamero dei cristalli dei santuari.
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), material);
-      gem.scale.y = 1.3;
-      group.add(gem);
-    }
-
-    this.group.add(group);
-    return group;
+    const shape = SYMBOLS[bonus.kind] ?? SYMBOLS.relic;
+    const mesh = new THREE.Mesh(shape.geometry, shape.material);
+    mesh.position.y = 2.05;
+    this.group.add(mesh);
+    return mesh;
   }
 
   hit(damage) {

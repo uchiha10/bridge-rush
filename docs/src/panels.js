@@ -20,7 +20,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite } from './utils.js';
+import { LabelSprite, mergeColored } from './utils.js';
 
 /** Un'operazione è positiva se aumenta (o moltiplica) la folla. */
 export function isPositive(op) {
@@ -188,18 +188,17 @@ export class PanelPair {
     this.leftOp = leftOp;
     this.rightOp = rightOp;
     this.fadeMaterials = [];
-    this.sides = {};
 
     this.group = new THREE.Group();
     this.group.position.z = z;
     parent.add(this.group);
 
     const panelWidth = width / 2 - 0.12;
-    this.createPanel('left', -width / 4, panelWidth, leftOp);
-    this.createPanel('right', width / 4, panelWidth, rightOp);
+    this.createPanel(-width / 4, panelWidth, leftOp);
+    this.createPanel(width / 4, panelWidth, rightOp);
   }
 
-  createPanel(side, x, width, op) {
+  createPanel(x, width, op) {
     const tone = TONES[panelTone(op)];
     const panelHeight = this.height;
 
@@ -214,8 +213,7 @@ export class PanelPair {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const fill = { material, base: 0.34 };
-    this.fadeMaterials.push(fill);
+    this.fadeMaterials.push({ material, base: 0.34 });
 
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, panelHeight, 0.12), material);
     mesh.position.set(x, panelHeight / 2, 0);
@@ -228,20 +226,19 @@ export class PanelPair {
       opacity: 0.9,
       roughness: 0.4,
     });
-    const edge = { material: edgeMaterial, base: 0.9 };
-    this.fadeMaterials.push(edge);
+    this.fadeMaterials.push({ material: edgeMaterial, base: 0.9 });
 
-    const top = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.2), edgeMaterial);
-    top.position.set(x, panelHeight - 0.04, 0);
-    this.group.add(top);
-
-    const bottom = top.clone();
-    bottom.position.y = 0.06;
-    this.group.add(bottom);
-
-    const innerEdge = new THREE.Mesh(new THREE.BoxGeometry(0.1, panelHeight, 0.2), edgeMaterial);
-    innerEdge.position.set(x + (x < 0 ? width / 2 : -width / 2), panelHeight / 2, 0);
-    this.group.add(innerEdge);
+    // Bordo alto, basso e interno in una mesh sola.
+    const innerX = x + (x < 0 ? width / 2 : -width / 2);
+    const edges = new THREE.Mesh(
+      mergeColored([
+        { geometry: new THREE.BoxGeometry(width, 0.12, 0.2), position: [x, panelHeight - 0.04, 0] },
+        { geometry: new THREE.BoxGeometry(width, 0.12, 0.2), position: [x, 0.06, 0] },
+        { geometry: new THREE.BoxGeometry(0.1, panelHeight, 0.2), position: [innerX, panelHeight / 2, 0] },
+      ]),
+      edgeMaterial
+    );
+    this.group.add(edges);
 
     // Operazione scritta in grande: dice DI CHE TIPO è il guadagno.
     const label = new LabelSprite({
@@ -252,8 +249,6 @@ export class PanelPair {
     label.position.set(x, panelHeight * 0.66, -0.24);
     this.group.add(label);
     this.fadeMaterials.push({ material: label.material, base: 1 });
-
-    this.sides[side] = { x, op, tone, fill, edge, edgeMaterial, label };
   }
 
   /**
