@@ -12,7 +12,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
 import { RARITIES } from './relics.js';
-import { LabelSprite, glowSprite, mergeColored } from './utils.js';
+import { LabelSprite, glowSprite, markShared, mergeColored } from './utils.js';
 
 /** Proporzione dei cartelli del santuario: più larghi della pillola standard. */
 const LABEL_ASPECT = 3.4;
@@ -27,6 +27,7 @@ const STONE_MATERIAL = new THREE.MeshStandardMaterial({
   roughness: 0.75,
   metalness: 0.2,
 });
+markShared(BASE_GEOMETRY, BEAM_GEOMETRY, CRYSTAL_GEOMETRY, RING_GEOMETRY);
 
 export class Shrine {
   constructor(parent, { z, width, spread, relics, deferPedestals = false }) {

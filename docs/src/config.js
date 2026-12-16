@@ -9,7 +9,7 @@
  * Versione della build pubblicata, mostrata nel menu. Aggiornala quando pubblichi
  * (la stessa stringa va nell'indirizzo: `?v=35`, così il telefono salta la cache).
  */
-export const VERSION = 'v59';
+export const VERSION = 'v60';
 
 export const CONFIG = {
   /* ------------------------------------------------------------------ */

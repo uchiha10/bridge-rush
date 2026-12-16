@@ -12,7 +12,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatCompact, formatHpPercent, glowSprite, lerp, mergeColored } from './utils.js';
+import { LabelSprite, formatCompact, formatHpPercent, glowSprite, lerp, markShared, mergeColored } from './utils.js';
 
 /**
  * Pezzi del boss che non si muovono, fusi una volta sola e riusati da ogni
@@ -116,6 +116,9 @@ const BOSS = (() => {
     }),
   };
 })();
+
+// Geometrie di modulo: restano fra i livelli.
+markShared(BOSS.body, BOSS.bodyRim, BOSS.details, BOSS.eyes, BOSS.armShape);
 
 export class Boss {
   constructor(parent, { z, hp, level = 1, effects, onDamage, onDefeated, onWeakPoint }) {

@@ -6,7 +6,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { clamp, mergeColored } from './utils.js';
+import { clamp, markShared, mergeColored } from './utils.js';
 
 /**
  * Un nemico, due disegni: il corpo intero in una geometria con i colori nei
@@ -73,6 +73,9 @@ const ENEMY = (() => {
     }),
   };
 })();
+
+// Geometrie di modulo: restano fra i livelli (vedi disposeObject3D).
+markShared(ENEMY.geometry, ENEMY.glow);
 
 /** Oggetti di lavoro per comporre le matrici, riusati a ogni nemico. */
 const _matrix = new THREE.Matrix4();

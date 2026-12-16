@@ -205,7 +205,7 @@ export class Level {
    * ordine di z, quindi il pezzo di ponte davanti alla folla esiste subito.
    * Restituisce true se resta ancora qualcosa da costruire.
    */
-  buildNext(budgetMs = 3) {
+  buildNext(budgetMs = 2) {
     if (this.built || !this.building) return false;
 
     const start = performance.now();

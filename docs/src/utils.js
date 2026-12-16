@@ -288,21 +288,29 @@ export function glowSprite(color, size, opacity = 0.7) {
 }
 
 /**
- * Libera geometrie, materiali e texture di un sottoalbero.
+ * Segna geometrie condivise fra livelli: disposeObject3D non le smaltisce,
+ * così i buffer restano pronti e non si ricaricano a ogni inizio livello.
+ */
+export function markShared(...geometries) {
+  for (const geometry of geometries) geometry.userData.shared = true;
+}
+
+/**
+ * Libera geometrie e texture di un sottoalbero (i materiali no, vedi sotto).
  * Usato quando si distrugge un livello per evitare perdite di memoria.
+ * Le geometrie condivise (userData.shared) restano: le usano anche gli altri
+ * livelli; le texture condivise come glowTexture restano per lo stesso motivo.
  */
 export function disposeObject3D(root) {
   root.traverse((object) => {
     // Gli Sprite condividono una geometria interna: non va mai distrutta.
-    if (object.geometry && !object.isSprite) object.geometry.dispose();
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : object.material
-        ? [object.material]
-        : [];
-    for (const material of materials) {
+    if (object.geometry && !object.isSprite && !object.geometry.userData.shared) {
+      object.geometry.dispose();
+    }
+    // material.dispose() non si chiama: rilascerebbe il programma shader, che
+    // andrebbe ricompilato (e bloccato) a ogni inizio livello.
+    for (const material of [].concat(object.material ?? [])) {
       if (material.map && !material.map.userData.shared) material.map.dispose();
-      material.dispose();
     }
   });
 }

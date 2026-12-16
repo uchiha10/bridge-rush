@@ -17,7 +17,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
-import { LabelSprite, formatHpPercent, mergeColored } from './utils.js';
+import { LabelSprite, formatHpPercent, markShared, mergeColored } from './utils.js';
 
 /** Colore del bonus: viola reliquia, oro fuoco rapido, verde soldati. */
 function bonusColor(kind) {
@@ -102,6 +102,10 @@ const SYMBOLS = {
     material: symbolMaterial('relic'),
   },
 };
+
+// Geometrie di modulo: restano fra i livelli (vedi disposeObject3D).
+markShared(BARREL_BODY, ARMOR_SHELL, ARMOR_TRIM);
+for (const symbol of Object.values(SYMBOLS)) markShared(symbol.geometry);
 
 export class Barrel {
   constructor(parent, { z, x, hp, bonus, effects, onDestroyed, armor = 0, armorHp = null }) {

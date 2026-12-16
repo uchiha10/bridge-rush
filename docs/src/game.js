@@ -39,6 +39,9 @@ import { clamp, formatCompact, lerp } from './utils.js';
 /** Secondi fra un checkpoint della run e il successivo (vedi `saveRun`). */
 const SAVE_SECONDS = 2;
 
+/** Secondi in cui il cartellino "Fuoco rapido ×2" resta a schermo. */
+const BOOST_CHIP_SECONDS = 2;
+
 /** Perdite della run per causa: le voci del riepilogo di fine run. */
 function createLosses() {
   return Object.fromEntries(LOSS_CAUSES.map((cause) => [cause, 0]));
@@ -98,6 +101,7 @@ export class Game {
     this.elapsed = 0;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    this.boostNotice = 0;
     // Secondi dall'ultimo checkpoint della run (vedi `saveRun`).
     this.saveTimer = 0;
     // Secondi in cui la folla è a terra dopo uno slam: non spara (vedi
@@ -253,6 +257,12 @@ export class Game {
       this.boostTimer -= dt;
       if (this.boostTimer <= 0) this.ui.setBoost(false);
     }
+    // Il cartellino resta solo per un attimo: il bonus può durare di più
+    // senza coprire la visuale.
+    if (this.boostNotice > 0) {
+      this.boostNotice -= dt;
+      if (this.boostNotice <= 0) this.ui.setBoost(false);
+    }
 
     // Salve automatiche: spara ogni soldato visibile. Con la folla a terra per
     // uno slam il timer si azzera, altrimenti al rialzarsi partirebbe una
@@ -362,6 +372,14 @@ export class Game {
     this.ui.hideHint();
   }
 
+  /** Concede secondi di fuoco rapido e riaccende il cartellino per un attimo. */
+  grantBoost(seconds) {
+    this.boostTimer += seconds;
+    this.boostNotice = BOOST_CHIP_SECONDS;
+    this.ui.setBoost(true);
+    this.audio.play('boost');
+  }
+
   /**
    * Applica l'operazione del pannello (fissa nel tutorial, percentuale poi).
    *
@@ -389,9 +407,7 @@ export class Game {
 
     if (rapidFireSeconds > 0) {
       // Folla al tetto: la ricompensa non si butta, cambia forma.
-      this.boostTimer += rapidFireSeconds;
-      this.ui.setBoost(true);
-      this.audio.play('boost');
+      this.grantBoost(rapidFireSeconds);
       this.effects.popup(`+${formatSeconds(rapidFireSeconds)} FUOCO ×2`, x, y, z, {
         background: 'rgba(217, 119, 6, 0.95)',
       });
@@ -417,9 +433,7 @@ export class Game {
     this.ui.setCount(this.crowd.count);
 
     if (rapidFireSeconds > 0) {
-      this.boostTimer += rapidFireSeconds;
-      this.ui.setBoost(true);
-      this.audio.play('boost');
+      this.grantBoost(rapidFireSeconds);
       this.effects.popup(`+${formatSeconds(rapidFireSeconds)} FUOCO ×2`, x, y, z, {
         background: 'rgba(217, 119, 6, 0.95)',
       });
@@ -459,9 +473,7 @@ export class Game {
       // CONFIG.barrels.armorRewardMul.
       // Somma invece di sovrascrivere: un fuoco rapido già attivo (o regalato
       // dal tetto della folla) non si perde.
-      this.boostTimer += bonus.seconds;
-      this.ui.setBoost(true);
-      this.audio.play('boost');
+      this.grantBoost(bonus.seconds);
       this.effects.popup('FUOCO ×2', x, y, z, {
         background: 'rgba(217, 119, 6, 0.95)',
       });
@@ -584,6 +596,10 @@ export class Game {
     this.score += levelScore(this.levelNumber, this.crowd.count, this.relics.length);
     this.ui.setScore(this.score);
     this.ui.setBossHp(0, this.level.boss.maxHp);
+    // Sulla schermata di vittoria il gioco non aggiorna più i timer: il
+    // cartellino del fuoco rapido va spento qui.
+    this.ui.setBoost(false);
+    this.boostNotice = 0;
     // Livello vinto: il checkpoint lo dice, così chi chiude la scheda sulla
     // schermata di vittoria la ritrova al riaprire invece del boss da rifare.
     this.saveRun({ won: true });
@@ -638,6 +654,7 @@ export class Game {
     this.level?.boss?.cancelAttack();
     this.ui.hideBoss();
     this.ui.setBoost(false);
+    this.boostNotice = 0;
     this.audio.play('defeat');
     // Il record dei punti si aggiorna qui: la run è finita.
     this.updateBestScore();
@@ -711,6 +728,7 @@ export class Game {
     this.speed = this.baseSpeed;
     this.fireTimer = 0;
     this.boostTimer = 0;
+    this.boostNotice = 0;
     this.saveTimer = 0;
     this.stunTimer = 0;
     this.victoryTimer = 0;
