@@ -2,8 +2,9 @@
 /**
  * relic-curve.js — Curva delle reliquie, ripetibile da terminale.
  *
- * Costruisce i livelli veri (`docs/src/level.js`, seed del livello) e usa le
- * offerte reali dei santuari: le stesse tre reliquie che il giocatore vede.
+ * Costruisce i livelli veri (`docs/src/level.js`) con un seed fisso per
+ * livello, così la curva è ripetibile, e usa le offerte reali dei santuari:
+ * le stesse tre reliquie che il giocatore vede.
  * Poi simula una run prendendo a ogni santuario la reliquia che dà il guadagno
  * di DPS maggiore, con il codice vero del gioco:
  *  - docs/src/relics.js: catalogo, createRunStats, applyRelic (rendimenti
@@ -33,7 +34,7 @@ import { CONFIG } from '../docs/src/config.js';
 import { applyRelic, createRunStats } from '../docs/src/relics.js';
 import { bossHp, firePower } from '../docs/src/balance.js';
 import { Level } from '../docs/src/level.js';
-import { formatCompact } from '../docs/src/utils.js';
+import { formatCompact, mulberry32 } from '../docs/src/utils.js';
 
 /* ----------------------------- argomenti ----------------------------- */
 
@@ -59,6 +60,9 @@ const effects = { popup() {}, ring() {}, update() {} };
 const offers = [];
 
 for (let level = 1; level <= levels; level += 1) {
+  // Il gioco estrae un tracciato nuovo a ogni tentativo; qui il seme fisso
+  // rende la curva ripetibile.
+  Math.random = mulberry32(1337 + level * 977);
   const built = new Level({ scene, effects, number: level });
   offers.push(built.shrines.map((shrine) => shrine.choices.map((choice) => choice.relic)));
   built.dispose();

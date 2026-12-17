@@ -99,15 +99,42 @@ describe('balance-sim: tabelle', () => {
       expect(Number(att)).toBeGreaterThan(0);
       expect(Number(dist)).toBeGreaterThan(0);
       expect(compact(hp)).toBeGreaterThan(0);
-      // La folla che arriva non può superare quella che ha finito il livello.
-      expect(Number(att)).toBeLessThanOrEqual(Number(teo));
-      expect(Number(dist)).toBeLessThanOrEqual(Number(att));
+      // Nei pannelli a rischio il teorico sceglie il lato migliore per valore
+      // (folla × potenza × velocità), non per sola folla: può quindi prendere
+      // una reliquia che toglie soldati, e l'attento/distratto possono finire
+      // con più folla. Restano validi i limiti fisici della folla.
+      for (const value of [teo, att, dist]) {
+        expect(Number(value)).toBeLessThanOrEqual(CONFIG.crowd.maxCount);
+      }
     }
 
     // I livelli sono in ordine, senza buchi.
     expect(parsed.map((match) => Number(match[1]))).toEqual(
       Array.from({ length: levels }, (_, i) => i + 1)
     );
+  });
+
+  test('pannelli a rischio: lati attesi coerenti e velocità minima nel limite', () => {
+    expect(out).toContain('Pannelli a rischio');
+    const parsed = rows(
+      out,
+      /^\s+(teorico|attento|distratto)\s+coppie\s+(\d+) · lato folla\s+(\d+\.\d) · lato reliquia\s+(\d+\.\d) · velocità minima (\d+\.\d{2})×\s*$/gm
+    );
+    expect(parsed.map((match) => match[1])).toEqual(['teorico', 'attento', 'distratto']);
+
+    const minSlow = CONFIG.panels.risk.minSpeedMul;
+    for (const [, , pairs, crowdSide, relicSide, minSpeed] of parsed) {
+      const total = Number(pairs);
+      expect(total).toBeGreaterThan(0);
+      // Ogni coppia a rischio è o lato folla o lato reliquia: i valori attesi
+      // dei due lati devono sommare al numero di coppie (~1 decimale).
+      expect(Math.abs(Number(crowdSide) + Number(relicSide) - total)).toBeLessThanOrEqual(0.2);
+      expect(Number(minSpeed)).toBeGreaterThanOrEqual(minSlow - 0.001);
+      expect(Number(minSpeed)).toBeLessThanOrEqual(1);
+    }
+    // Nel giro standard il teorico incontra il lato lento: la penalità deve
+    // comparire nel moltiplicatore, non restare a 1.
+    expect(Number(parsed[0][5])).toBeLessThan(1);
   });
 
   test('durate positive e delta coerenti con le durate', () => {
@@ -225,7 +252,9 @@ describe('balance-sim: tabelle', () => {
       for (let i = 1; i < means.length; i += 1) {
         expect(lost[i]).toBeGreaterThanOrEqual(lost[i - 1]);
         if (lost[i] !== lost[i - 1]) continue;
-        expect(means[i]).toBeGreaterThan(means[i - 1]);
+        // I valori sono stampati con 2 decimali: una crescita più piccola
+        // può arrotondare uguale. Il salto complessivo resta verificato sotto.
+        expect(means[i]).toBeGreaterThanOrEqual(means[i - 1]);
       }
 
       // Anche dove le sconfitte aumentano, dall'esponente più basso al più alto

@@ -8,7 +8,7 @@ export const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
-/** PRNG veloce e deterministico (stesso seed = stesso livello). */
+/** PRNG veloce e deterministico (usato da bot, test e simulazioni). */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function random() {

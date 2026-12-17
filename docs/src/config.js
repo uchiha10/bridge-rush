@@ -217,6 +217,20 @@ export const CONFIG = {
     // Prima coppia del livello 1: resta "premio contro punizione" (+10 / −5),
     // così la regola del pannello rosso si impara una volta sola.
     tutorial: { good: { kind: 'add', value: 10 }, bad: { kind: 'sub', value: 5 } },
+    // Pannelli a rischio (dal livello 2, mai nel livello 1 né nel tutorial):
+    // una coppia speciale affianca due patti, uno per lato. Lato "folla": più
+    // soldati subito ma la folla va più piano fino alla fine del livello. Lato
+    // "reliquia": meno soldati in cambio di una reliquia casuale, il cui nome
+    // breve è scritto sul cartello. Quale coppia sia a rischio lo decide il
+    // generatore del livello (`chance` per coppia).
+    risk: {
+      fromLevel: 2,
+      chance: 0.35,
+      crowdPercent: 30,
+      slowFraction: 0.25,
+      minSpeedMul: 0.4,
+      relicPercent: 10,
+    },
     // Folla al massimo (`crowd.maxCount`): i pannelli non possono più aggiungere
     // soldati, quindi i soldati che il tetto non lascia entrare diventano
     // secondi di fuoco rapido (×2), 1 s ogni `overflowSecondsPerSoldiers` e mai

@@ -98,6 +98,8 @@ export class Game {
     this.run = createRunStats();
     this.relics = [];
     this.baseSpeed = CONFIG.movement.baseSpeed;
+    // Penalità di velocità dei pannelli a rischio: vale fino a fine livello.
+    this.levelSpeedMul = 1;
     this.elapsed = 0;
     this.fireTimer = 0;
     this.boostTimer = 0;
@@ -246,8 +248,9 @@ export class Game {
     }
 
     // Avanzamento automatico fino all'arena del boss. La velocità del livello
-    // viene moltiplicata dalle reliquie raccolte nella run.
-    this.speed = this.baseSpeed * this.run.speedMul;
+    // viene moltiplicata dalle reliquie raccolte nella run e dalla penalità
+    // dei pannelli a rischio (`levelSpeedMul`).
+    this.speed = this.baseSpeed * this.run.speedMul * this.levelSpeedMul;
     if (crowd.position.z < this.stopZ) {
       crowd.position.z = Math.min(this.stopZ, crowd.position.z + this.speed * dt);
     }
@@ -381,13 +384,15 @@ export class Game {
   }
 
   /**
-   * Applica l'operazione del pannello (fissa nel tutorial, percentuale poi).
+   * Applica l'operazione del pannello (tutorial, percentuale/fisso oppure un
+   * patto a rischio).
    *
    * La matematica sta in panels.js: la stessa funzione la usa la simulazione di
    * bilanciamento, così le due non possono divergere. Con la folla al tetto i
    * soldati che non entrano diventano secondi di fuoco rapido
    * (`panelOutcome`), altrimenti vicino al tetto i pannelli non davano più
-   * niente.
+   * niente. I patti a rischio aggiungono la penalità di velocità (`levelSpeedMul`)
+   * o la reliquia scelta dal livello.
    */
   applyOperation(operation) {
     if (this.state !== 'playing') return;
@@ -399,6 +404,14 @@ export class Game {
     // Il pannello può anche essere la fine della run: i soldati che ha tolto
     // vanno nel riepilogo, come quelli dei barili.
     this.countLoss('pannello', before);
+    // Lato "folla" dei pannelli a rischio: la folla va più piano fino alla
+    // fine del livello (mai sotto `minSpeedMul`, anche con più lati lenti).
+    if (operation.slow > 0) {
+      this.levelSpeedMul = Math.max(
+        CONFIG.panels.risk.minSpeedMul,
+        this.levelSpeedMul * (1 - operation.slow)
+      );
+    }
     const positive = this.crowd.count >= before;
     const x = this.crowd.position.x;
     // sopra il contatore della folla, per non coprirlo
@@ -412,10 +425,19 @@ export class Game {
         background: 'rgba(217, 119, 6, 0.95)',
       });
     } else {
-      this.effects.popup(formatOperation(operation), x, y, z, {
-        background: positive ? 'rgba(37, 99, 235, 0.94)' : 'rgba(220, 38, 38, 0.94)',
-      });
+      const background = operation.relic
+        ? 'rgba(126, 34, 206, 0.94)'
+        : operation.slow
+          ? 'rgba(180, 83, 9, 0.95)'
+          : positive
+            ? 'rgba(37, 99, 235, 0.94)'
+            : 'rgba(220, 38, 38, 0.94)';
+      this.effects.popup(formatOperation(operation), x, y, z, { background });
     }
+
+    // Lato "reliquia" dei pannelli a rischio: la reliquia scelta dal livello
+    // arriva subito, con il suo popup.
+    if (operation.relic) this.acquireRelic(operation.relic, { x, z });
 
     if (this.crowd.count <= 0) this.handleGameOver('pannello');
   }
@@ -725,6 +747,7 @@ export class Game {
       CONFIG.movement.maxSpeed,
       CONFIG.movement.baseSpeed + (number - 1) * CONFIG.movement.speedPerLevel
     );
+    this.levelSpeedMul = 1;
     this.speed = this.baseSpeed;
     this.fireTimer = 0;
     this.boostTimer = 0;
@@ -765,6 +788,7 @@ export class Game {
       crowd,
       relics: this.relics.map((relic) => relic.id),
       z,
+      slow: this.levelSpeedMul,
       shield: this.run.shieldCharges,
       score: this.score,
       lost: this.losses,
@@ -899,9 +923,10 @@ export class Game {
 
   /**
    * Riprende la run salvata: livello, folla, reliquie, scudi e punto del ponte
-   * del checkpoint. La scena 3D non c'è più, ma il livello si ricostruisce
-   * uguale (il seed viene dal numero), quindi gli ostacoli dietro la folla
-   * restano dietro. Se il livello era vinto, torna la schermata di vittoria.
+   * del checkpoint. La scena 3D non c'è più: il livello si ricostruisce con un
+   * tracciato nuovo, ma la folla riparte dal punto salvato e gli ostacoli
+   * dietro non si riattivano. Se il livello era vinto, torna la schermata di
+   * vittoria.
    */
   resume() {
     const saved = readRun();
@@ -949,6 +974,8 @@ export class Game {
     }
 
     this.startLevel(saved.level, saved.crowd);
+    // La penalità di velocità dei pannelli a rischio resta quella salvata.
+    this.levelSpeedMul = saved.slow;
 
     // Le perdite del livello in corso tornano come erano: la riga della
     // vittoria le mostra anche se il livello è stato ripreso.

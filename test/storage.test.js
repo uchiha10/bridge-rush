@@ -5,6 +5,7 @@
  * in memoria, così i test girano senza browser.
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { CONFIG } from '../docs/src/config.js';
 import {
   clearLastError,
   clearRun,
@@ -58,6 +59,7 @@ describe('run salvata (checkpoint di inizio livello)', () => {
       relics: ['aegis', 'aegis', 'scope'],
       z: 137.5,
       shield: 1,
+      slow: 1,
       score: 2400,
       lost,
       levelLost: { barile: 9, orda: 0, boss: 40, pannello: 0, patto: 0, crollo: 0 },
@@ -68,6 +70,21 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     memory.clear();
     writeRun({ level: 8, crowd: 42, won: 'sì' });
     expect(readRun().won).toBe(false);
+  });
+
+  test('la penalità di velocità dei pannelli a rischio si salva', () => {
+    writeRun({ level: 4, crowd: 20, slow: 0.75 });
+    expect(readRun().slow).toBe(0.75);
+
+    // Valori impossibili: la penalità resta nell'intervallo del gioco.
+    memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 20, slow: 0.01 }));
+    expect(readRun().slow).toBe(CONFIG.panels.risk.minSpeedMul);
+    memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 20, slow: 2 }));
+    expect(readRun().slow).toBe(1);
+
+    // Salvataggi vecchi senza `slow`: nessuna penalità.
+    memory.set('bridgeRush.run', JSON.stringify({ level: 4, crowd: 20 }));
+    expect(readRun().slow).toBe(1);
   });
 
   test('i salvataggi vecchi ripartono dal via e con tutti gli scudi', () => {

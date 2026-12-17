@@ -8,13 +8,13 @@
  * allineata a mano: se `game.js` cambia, il bot gioca la versione nuova.
  * Senza renderer, mondo 3D, input, audio e HUD, che non toccano i numeri.
  *
- * Il bot è dichiarato, non bravo: prende sempre il lato migliore del pannello,
- * schiva le corsie dello slam e quelle che crollano, e passa al centro dei
- * santuari. `--crash` lo fa puntare al barile più vicino solo negli ultimi
- * metri: prima resta fuori dalla linea di tiro (su tutto il raggio dei
- * proiettili), altrimenti il fuoco lo abbatte prima del contatto. `Math.random`
- * è quello del seed, quindi due giri con gli stessi argomenti danno gli stessi
- * numeri.
+ * Il bot è dichiarato, non bravo: sceglie il lato migliore del pannello (con
+ * `--crash` quello più lontano dalle linee di tiro dei barili), schiva le
+ * corsie dello slam e quelle che crollano, e passa al centro dei santuari.
+ * `--crash` lo fa puntare al barile più vicino solo negli ultimi metri: prima
+ * resta fuori dalla linea di tiro (su tutto il raggio dei proiettili),
+ * altrimenti il fuoco lo abbatte prima del contatto. `Math.random` è quello
+ * del seed, quindi due giri con gli stessi argomenti danno gli stessi numeri.
  *
  * Uso:
  *   bun tools/playtest-bot.js                 # fino al traguardo, barili schivati
@@ -62,21 +62,32 @@ game.damageCrowd = (amount, position = null, label = null, cause = null) => {
   const before = game.crowd.count;
   damageCrowd(amount, position, label, cause);
   const lost = before - game.crowd.count;
-  if (!record || lost <= 0 || !cause) return;
-  record.loss[cause] = (record.loss[cause] ?? 0) + lost;
-  // Folla PRIMA del colpo: serve a confrontare la perdita con la frazione.
+  if (!record || !cause) return;
+  // Un barile travolto è un contatto anche se lo scudo assorbe la perdita
+  // (lost = 0): così i barili colpiti restano contati davvero.
   if (cause === 'barile') record.contacts.push({ crowd: before, lost });
+  if (lost <= 0) return;
+  record.loss[cause] = (record.loss[cause] ?? 0) + lost;
 };
 
 /* -------------------------------- bot -------------------------------- */
 
 const LANE_X = { left: -3.66, center: 0, right: 3.66 };
 const LANES = Object.values(LANE_X);
-// Metri dal barile in cui `--crash` decide di puntarlo.
-const CRASH_SWERVE = 5;
+// Metri in più (oltre al contatto) entro cui `--crash` punta il barile.
+const CRASH_SWERVE = 2;
 
-/** Il barile più vicino fra quelli passati. */
+/** Il barile più vicino fra quelli indicati. */
 const nearest = (barrels) => barrels.reduce((a, b) => (b.z < a.z ? b : a));
+
+/** Vero se `x` è nella corsia di un crollo attivo che inizia prima di `untilZ`. */
+function collapseBlocks(x, collapsing, untilZ) {
+  return collapsing.some(
+    (c) =>
+      Math.abs(x - c.laneX) <= CONFIG.boss.laneWidth / 2 &&
+      c.z - c.length / 2 <= untilZ
+  );
+}
 
 /** Da che parte del ponte va la folla in questo frame. */
 function steer() {
@@ -86,41 +97,59 @@ function steer() {
   // Slam in arrivo: corsia libera, la più lontana da quelle colpite.
   if (attack) return farFrom(LANES, attack.lanes.map((name) => LANE_X[name]));
 
-  // Corsia che crolla: con l'avviso acceso (o il tratto già aperto) la folla
-  // resta fuori da quella corsia finché non l'ha superata.
-  const collapseX = (game.level.collapses ?? [])
-    .filter((c) => c.state !== 'idle' && z < c.z + c.length / 2 + 1)
-    .map((c) => c.laneX);
+  // Corsie dei crolli già in avviso (o aperti) e non ancora superate.
+  const collapsing = (game.level.collapses ?? []).filter(
+    (c) => c.state !== 'idle' && z < c.z + c.length / 2 + 1
+  );
+  const collapseX = collapsing.map((c) => c.laneX);
 
-  // Con `--crash` conta tutto il raggio dei proiettili: un barile lontano è già
-  // un bersaglio, quindi la folla deve restare fuori dalla sua linea di tiro
-  // fin da subito, altrimenti lo abbatte prima di toccarlo.
-  const range = crash ? CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife : 12;
-  const ahead = game.level.barrels.filter((b) => b.alive && b.z - z > 0.5 && b.z - z < range);
-  const near = ahead.filter((b) => b.z - z < CRASH_SWERVE);
+  // Barili vivi davanti. In modalità normale guarda 12 metri; con `--crash`
+  // conta anche oltre il raggio dei proiettili, così la folla esce dalla linea
+  // di tiro prima che i colpi arrivino al barile.
+  const bulletRange = CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife;
+  const range = crash ? bulletRange + 4 : 12;
+  const ahead = game.level.barrels.filter(
+    (b) => b.alive && b.z - z > 0.5 && b.z - z < range
+  );
+
   if (crash) {
-    // Con `--crash` punta al barile vicino solo se la sua corsia non sta
-    // crollando: se crolla, prima si mette in salvo e ci torna superato il
-    // tratto.
-    const clear = near.filter(
-      (b) => !collapseX.some((x) => Math.abs(b.x - x) <= CONFIG.boss.laneWidth / 2)
+    // Con `--crash` si punta al barile più vicino solo quando è vicino al
+    // contatto: prima la folla resta fuori dalla sua linea di tiro. Un crollo
+    // prima del barile blocca la corsia finché non è superato.
+    const swerve = game.crowd.radius + 1 + CRASH_SWERVE;
+    const targets = ahead.filter(
+      (b) => b.z - z < swerve && !collapseBlocks(b.x, collapsing, b.z)
     );
-    if (clear.length) return nearest(clear).x;
+    if (targets.length) return nearest(targets).x;
   }
-  const danger = near.length ? near : ahead;
-  const dangers = [...collapseX, ...danger.map((b) => b.x)];
-  if (dangers.length) return farFrom(LANES, dangers);
 
+  // Pannello vicino: si sceglie un lato, mai uno bloccato da un crollo prima
+  // del pannello. Con `--crash` e barili davanti si preferisce il lato più
+  // lontano dalle loro linee di tiro, se non lascia la folla a zero.
   const panel = game.level.panels.find(
     (pair) => pair.active && pair.z - z > 0 && pair.z - z < 9
   );
   if (panel) {
-    // La scelta vera: con questo conteggio conviene il lato che lascia più
-    // soldati (la stessa matematica del gioco, senza applicarla).
-    const left = applyOperation(panel.leftOp, game.crowd.count, game.run);
-    const right = applyOperation(panel.rightOp, game.crowd.count, game.run);
-    return left >= right ? -2.7 : 2.7;
+    const sides = [
+      { x: -2.7, count: applyOperation(panel.leftOp, game.crowd.count, game.run) },
+      { x: 2.7, count: applyOperation(panel.rightOp, game.crowd.count, game.run) },
+    ].filter((side) => !collapseBlocks(side.x, collapsing, panel.z));
+    if (sides.length === 0) return farFrom(LANES, collapseX);
+
+    if (crash && ahead.length > 0) {
+      const alive = sides.filter((side) => Math.floor(side.count) > 0);
+      const choices = alive.length > 0 ? alive : sides;
+      return farFrom(
+        choices.map((side) => side.x),
+        ahead.map((barrel) => barrel.x)
+      );
+    }
+
+    return sides.reduce((a, b) => (b.count > a.count ? b : a)).x;
   }
+
+  const dangers = [...collapseX, ...ahead.map((b) => b.x)];
+  if (dangers.length) return farFrom(LANES, dangers);
 
   return game.crowd.targetX;
 }
@@ -232,9 +261,11 @@ for (const row of rows) {
 const barrelLosses = rows.reduce((sum, row) => sum + (row.loss.barile ?? 0), 0);
 const hordeLosses = rows.reduce((sum, row) => sum + (row.loss.orda ?? 0), 0);
 const collapseLosses = rows.reduce((sum, row) => sum + (row.loss.crollo ?? 0), 0);
+const barrelsHit = rows.reduce((sum, row) => sum + row.contacts.length, 0);
+const barrelsTotal = rows.reduce((sum, row) => sum + row.barrels, 0);
 console.log(
-  `\nBarili travolti: ${barrelLosses} soldati persi · orde: ${hordeLosses}` +
-    ` · crolli: ${collapseLosses} · livelli persi: ${defeated}/${rows.length}`
+  `\nBarili travolti: ${barrelLosses} soldati persi · barili: ${barrelsHit}/${barrelsTotal}` +
+    ` · orde: ${hordeLosses} · crolli: ${collapseLosses} · livelli persi: ${defeated}/${rows.length}`
 );
 
 // Durata: quanto tempo passa da "inizia" a boss caduto, boss compresi.

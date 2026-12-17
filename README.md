@@ -4,7 +4,10 @@ Prototipo giocabile di crowd runner 3D verticale in stile Last War, fatto con Th
 Guida la folla lungo un ponte, passa sui pannelli matematici per moltiplicare i soldati
 (il primo è sempre `+10 / −5`, gli altri affiancano una percentuale e una quantità fissa:
 quale convenga dipende dai soldati che hai in quel momento, quindi la scelta va
-letta e calcolata: nessun cartello dice quale lato è meglio; con la folla al massimo
+letta e calcolata: nessun cartello dice quale lato è meglio. Dal livello 2 alcuni
+pannelli sono patti a rischio: `+30%` di folla ma `−25%` di velocità fino a fine
+livello, oppure `−10%` di folla e una reliquia casuale (il cartello ne mostra il nome,
+come ai santuari); con la folla al massimo
 (`crowd.maxCount`) i soldati che il tetto non lascia entrare diventano secondi di fuoco
 rapido ×2, uno ogni 40 soldati e mai meno di uno — la stessa regola vale per i pannelli,
 per i premi dei barili e per il saccheggio), evita i barili — alcuni
@@ -151,6 +154,8 @@ accumulato, crescita del livello e HP del boss. La simulazione è deterministica
 ```sh
 bun tools/balance-sim.js                # livelli 1-14, scenari teorico/attento/distratto
 bun tools/balance-sim.js --levels=20
+bun tools/balance-sim.js --seed=7       # un altro tracciato (default 1337)
+bun tools/balance-sim.js --riskCrowd=30 --riskSlow=0.25 --riskRelic=10
 bun tools/balance-sim.js --hp=0.8 --crowd=0.6
 ```
 
@@ -188,7 +193,11 @@ corazza, non dal raggio dei proiettili, e un contatto costa una frazione di foll
 proporzionale agli HP residui: il
 margine può quindi arrivare a zero (con il "ritardo massimo" al contatto) e le perdite
 compaiono nei livelli dove la folla non fa in tempo. La simulazione non schiva i barili,
-quindi resta il caso peggiore: in partita si può passare dall'altra parte. Le scelte casuali
+quindi resta il caso peggiore: in partita si può passare dall'altra parte. I pannelli a
+rischio sono modellati come in partita: il lato lento riduce la velocità del livello usata
+da barili e orde, il lato reliquia applica subito la reliquia (e la conta nel trascinamento
+del teorico), e la scelta confronta folla, potenza di fuoco e velocità invece di prendere
+sempre il lato con più folla. Le scelte casuali
 entrano come valori attesi, quindi la simulazione è deterministica e i delta per livello
 misurano il sistema, non il seme. Stampa folla al boss e durata dello scontro nei tre
 scenari con il delta rispetto al teorico, gli scontri persi (se la folla si azzera prima
@@ -218,7 +227,8 @@ fuori dalla linea di tiro e si sposta sul barile solo negli ultimi metri, così
 il barile arriva vivo al contatto e il suo costo si misura anche ai primi
 livelli, dove puntarlo da lontano lo faceva abbattere dal fuoco.
 `test/playtest-bot.test.js` esegue il bot e controlla che il giro finisca, che i
-contatti siano coerenti e che due giri coincidano.
+contatti siano coerenti, che due giri coincidano e che con `--crash` su più seed
+quasi tutti i barili vengano travolti (perdite e barili mancati compresi).
 
 ### Test
 
@@ -240,7 +250,9 @@ senza bonus reliquie, senza arrotondamenti) e `shotsPerSecond`/`crowdDps` (solda
 visibili, cadenza con il tetto `effectiveFireRate`, danno per colpo oltre i visibili), così gioco e `tools/balance-sim.js`
 non possono divergere in silenzio. Un blocco verifica che la scelta dei pannelli sia
 una vera scelta: la percentuale conviene con la folla piccola, la quantità fissa con
-quella grande, e il tutorial resta l'unica coppia con un lato negativo. Un altro blocco
+quella grande, e il tutorial resta l'unica coppia premio/punizione. Un altro blocco
+controlla i pannelli a rischio (fuori dal livello 1, con i due patti, il nome della
+reliquia sul cartello e gli effetti su folla, velocità e reliquia). Un altro blocco
 verifica che al tetto della folla i pannelli non sprecino la ricompensa: i soldati in
 eccesso diventano secondi di fuoco rapido (mai sotto il minimo), mentre le operazioni in
 perdita restano perdite. La stessa regola (`crowdOutcome`) copre i premi in soldati di

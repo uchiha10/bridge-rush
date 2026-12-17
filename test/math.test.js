@@ -25,6 +25,7 @@ import {
 } from '../docs/src/balance.js';
 import {
   applyOperation,
+  formatOperation,
   panelFlat,
   panelTone,
   typicalCrowdAtPanel,
@@ -470,6 +471,49 @@ describe('pannelli: la scelta è una vera scelta', () => {
     expect(panelTone({ kind: 'mul', value: 2 })).toBe('percent');
     expect(panelTone({ kind: 'add', value: 12 })).toBe('flat');
     expect(panelTone({ kind: 'sub', value: 5 })).toBe('loss');
+  });
+});
+
+describe('pannelli a rischio: rischio e premio', () => {
+  const { risk } = CONFIG.panels;
+  const gamble = { kind: 'addPercent', value: risk.crowdPercent, slow: risk.slowFraction };
+  const bargain = { kind: 'subPercent', value: risk.relicPercent, relic: RELICS[0] };
+
+  test('i parametri restano fuori dal livello 1', () => {
+    expect(risk.fromLevel).toBeGreaterThanOrEqual(2);
+    expect(risk.chance).toBeGreaterThan(0);
+    expect(risk.chance).toBeLessThanOrEqual(1);
+    expect(risk.crowdPercent).toBeGreaterThan(0);
+    expect(risk.crowdPercent).toBeLessThan(100);
+    expect(risk.slowFraction).toBeGreaterThan(0);
+    expect(risk.slowFraction).toBeLessThan(1);
+    expect(risk.relicPercent).toBeGreaterThan(0);
+    expect(risk.relicPercent).toBeLessThan(100);
+    expect(risk.minSpeedMul).toBeGreaterThan(0);
+    expect(risk.minSpeedMul).toBeLessThanOrEqual(1);
+  });
+
+  test('i due lati sono patti opposti: più folla ma lenta, oppure meno folla e reliquia', () => {
+    expect(applyOperation(gamble, 100)).toBeGreaterThan(100);
+    expect(applyOperation(bargain, 100)).toBeLessThan(100);
+    // I valori arrivano dal config: il tuning si cambia lì senza toccare i test.
+    expect(formatOperation(gamble)).toBe(
+      `+${risk.crowdPercent}% -${Math.round(risk.slowFraction * 100)}% VEL`
+    );
+    // Il lato reliquia dice quale reliquia si ottiene, con il nome breve dei
+    // santuari, così la scelta non è alla cieca.
+    expect(formatOperation(bargain)).toBe(`-${risk.relicPercent}% +${RELICS[0].short}`);
+    for (const relic of RELICS) {
+      expect(formatOperation({ ...bargain, relic })).toBe(
+        `-${risk.relicPercent}% +${relic.short}`
+      );
+    }
+    expect(formatOperation({ kind: 'addPercent', value: 40 })).toBe('+40%');
+  });
+
+  test('toni e formato distinti per i patti', () => {
+    expect(panelTone(gamble)).toBe('risk');
+    expect(panelTone(bargain)).toBe('relic');
   });
 });
 

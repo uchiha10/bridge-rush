@@ -1,8 +1,8 @@
 /**
  * level.js — Generatore e gestore del livello (300 m).
  *
- * Il layout è deterministico per livello (seed derivato dal numero): così
- * "Riprova" ripropone lo stesso tracciato, mentre ogni livello nuovo cambia.
+ * Il layout cambia a ogni tentativo: posizioni, scelte e premi di pannelli,
+ * barili, orde, santuari e crolli sono estratti a caso con `Math.random`.
  * Alterna pannelli matematici, barili e piccole orde, poi il boss in fondo.
  */
 import * as THREE from '../vendor/three.module.js';
@@ -73,7 +73,11 @@ export class Level {
     this.onBossDefeated = onBossDefeated;
     this.onWeakPoint = onWeakPoint;
 
-    this.rng = mulberry32(1337 + number * 977);
+    // Ogni tentativo estrae un seme nuovo da `Math.random` e costruisce il
+    // proprio tracciato con un generatore dedicato: così il layout non dipende
+    // da cosa succede in partita (spari compresi). Bot e test sostituiscono
+    // `Math.random` con un generatore a seed, quindi i loro giri restano uguali.
+    this.rng = mulberry32(Math.floor(Math.random() * 0x100000000));
     this.panels = [];
     this.barrels = [];
     this.shrines = [];
@@ -104,8 +108,8 @@ export class Level {
    *
    * È un generatore e non un ciclo: `yield` sospende la costruzione e la
    * riprende al frame dopo (vedi buildNext). Estrazioni casuali e distanze
-   * restano nello stesso ordine di un ciclo intero, quindi il tracciato di un
-   * livello non cambia (i test lo verificano confrontando i due modi).
+   * restano nello stesso ordine di un ciclo intero: sospendere e riprendere
+   * non cambia il tracciato di quel tentativo.
    */
   *buildSteps() {
     const cfg = CONFIG;
@@ -182,9 +186,8 @@ export class Level {
 
   /**
    * Aggiunge le corsie che crollano del livello, distribuite lungo il ponte e
-   * messe in tratti liberi. Usa `Math.random`, non il generatore del livello:
-   * posizione e corsia cambiano a ogni tentativo, mentre gli altri ostacoli
-   * restano quelli del seed del livello.
+   * messe in tratti liberi. Usa il generatore del livello, estratto da
+   * `Math.random`: posizione e corsia cambiano a ogni tentativo.
    */
   addCollapses(endZ) {
     const cfg = CONFIG.collapses;
@@ -219,7 +222,7 @@ export class Level {
       const slot = (cfg.lastTarget - cfg.firstTarget) / count;
       const from = endZ * (cfg.firstTarget + i * slot);
       const to = endZ * (cfg.firstTarget + (i + 1) * slot);
-      const target = randRange(Math.random, from, to);
+      const target = randRange(this.rng, from, to);
 
       // Una corsia per crollo finché ce ne sono di libere: con tutte e tre
       // usate (quarto crollo), si sceglie tra le due diverse dall'ultima.
@@ -227,7 +230,7 @@ export class Level {
       const free = lanes.filter((x) => !used.has(x));
       const previous = this.collapses[this.collapses.length - 1]?.laneX;
       const choices = free.length > 0 ? free : lanes.filter((x) => x !== previous);
-      const laneX = pick(Math.random, choices);
+      const laneX = pick(this.rng, choices);
 
       let chosen = null;
       // Prima i margini pieni, poi quelli dimezzati se il ponte è affollato.
@@ -237,7 +240,7 @@ export class Level {
           if (isFree(z, scale)) spots.push(z);
         }
         if (spots.length > 0) {
-          chosen = spots[Math.floor(Math.random() * spots.length)];
+          chosen = spots[Math.floor(this.rng() * spots.length)];
           break;
         }
       }
@@ -327,6 +330,20 @@ export class Level {
       // quei valori mentre la folla cresce, quindi lì non si usa.
       leftOp = cfg.tutorial.good;
       rightOp = cfg.tutorial.bad;
+    } else if (this.number >= cfg.risk.fromLevel && this.rng() < cfg.risk.chance) {
+      // Pannello a rischio: più folla ma più lenta fino a fine livello, oppure
+      // meno folla con una reliquia. La reliquia si estrae con il generatore
+      // del livello, così il tracciato del tentativo resta ripetibile.
+      const [relic] = rollChoices(this.rng, 1);
+      const gamble = {
+        kind: 'addPercent',
+        value: cfg.risk.crowdPercent,
+        slow: cfg.risk.slowFraction,
+      };
+      const bargain = { kind: 'subPercent', value: cfg.risk.relicPercent, relic };
+      const gambleOnLeft = this.rng() < 0.5;
+      leftOp = gambleOnLeft ? gamble : bargain;
+      rightOp = gambleOnLeft ? bargain : gamble;
     } else {
       // Percentuale contro quantità fissa: la scelta si risolve con il
       // conteggio che si ha addosso in quel momento. Il lato si alterna, così

@@ -250,7 +250,7 @@ function rollRarity(rng) {
 
 /**
  * Sceglie `count` reliquie distinte, con la rarità estratta dal rng del
- * livello: stesso livello = stesse offerte, così "Riprova" è coerente.
+ * livello: le offerte cambiano a ogni tentativo.
  */
 export function rollChoices(rng, count = 1, exclude = []) {
   const choices = [];

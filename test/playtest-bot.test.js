@@ -58,37 +58,74 @@ describe('playtest-bot: giro headless', () => {
 });
 
 describe('playtest-bot: barili travolti', () => {
-  const crash = run(['--crash']);
-  const full = run(['--crash'], 14);
+  // I tracciati sono casuali: un solo seed non basta. I seed sono fissi
+  // (ripetibili) e coprono run intere da 14 livelli e una run che finisce
+  // presto; le perdite restano contate in tutti i casi.
+  const seeds = [3, 5, 9, 11, 17];
+  const runs = seeds.map((seed) => ({ seed, ...run(['--crash', `--seed=${seed}`], 14) }));
+  const BARRELS = /^\s*(\d+)\s+.*?\s+(\d+)\/(\d+)\s+.*\s+(vinto|perso|tempo)\s*$/;
 
-  test('con --crash tocca quasi tutti i barili di 5, 10 e 14', () => {
-    expect(crash.code).toBe(0);
-
-    // Se cambiano raggio dei proiettili, distanza di spostamento o velocità, i
-    // barili tornano a morire sotto il fuoco e il giro non lo direbbe: qui
-    // ogni livello deve toccarne tutti, meno al più uno.
-    for (const level of [5, 10, 14]) {
-      const line = full.out
-        .split('\n')
-        .find((row) => new RegExp(`^\\s*${level}\\s`).test(row) && /(vinto|perso|tempo)\s*$/.test(row));
-      expect(line).toBeDefined();
-
-      const [, hit, total] = line.match(/(\d+)\/(\d+)\s/);
-      expect(Number(total)).toBeGreaterThan(0);
-      expect(Number(hit)).toBeGreaterThanOrEqual(Number(total) - 1);
+  test('ogni seed esce senza errori e senza numeri rotti', () => {
+    for (const { seed, code, out, err } of runs) {
+      expect(err, `seed ${seed}`).toBe('');
+      expect(code, `seed ${seed}`).toBe(0);
+      expect(out).not.toMatch(/NaN|Infinity|undefined/);
+      expect(out).toContain(`seed ${seed}`);
     }
   });
 
-  test('ogni contatto perde fra 1 soldato e la folla che lo ha preso', () => {
-    for (const [, crowd, lost] of [...crash.out.matchAll(CONTACT)]) {
-      expect(Number(lost)).toBeGreaterThanOrEqual(1);
-      expect(Number(lost)).toBeLessThanOrEqual(Number(crowd));
+  test('ogni seed gioca almeno un livello e conta tutti i barili', () => {
+    for (const { seed, out } of runs) {
+      expect(rows(out).length, `seed ${seed}`).toBeGreaterThan(0);
+
+      const summary = out.match(/barili: (\d+)\/(\d+)/);
+      expect(summary, `seed ${seed}`).not.toBeNull();
+      const hit = Number(summary[1]);
+      const total = Number(summary[2]);
+      expect(total, `seed ${seed}`).toBeGreaterThan(0);
+      expect(hit, `seed ${seed}`).toBeLessThanOrEqual(total);
+
+      // Le righe della tabella devono quadrare col riepilogo: nessun barile
+      // mancato viene tolto dal conteggio.
+      let rowHit = 0;
+      let rowTotal = 0;
+      for (const line of out.split('\n')) {
+        const match = line.match(BARRELS);
+        if (!match) continue;
+        rowHit += Number(match[2]);
+        rowTotal += Number(match[3]);
+      }
+      expect(rowHit, `seed ${seed}`).toBe(hit);
+      expect(rowTotal, `seed ${seed}`).toBe(total);
     }
-    // Il totale del riepilogo deve coincidere con i contatti stampati.
-    const total = [...crash.out.matchAll(CONTACT)].reduce(
-      (sum, [, , lost]) => sum + Number(lost),
-      0
-    );
-    expect(crash.out).toContain(`Barili travolti: ${total} soldati persi`);
+  });
+
+  test('ogni contatto perde fra 0 (scudo) e la folla che lo ha preso', () => {
+    for (const { seed, out } of runs) {
+      const contacts = [...out.matchAll(CONTACT)];
+      expect(contacts.length, `seed ${seed}`).toBeGreaterThan(0);
+      for (const [, crowd, lost] of contacts) {
+        expect(Number(lost)).toBeGreaterThanOrEqual(0);
+        expect(Number(lost)).toBeLessThanOrEqual(Number(crowd));
+      }
+      // Il totale del riepilogo deve coincidere con i contatti stampati.
+      const total = contacts.reduce((sum, [, , lost]) => sum + Number(lost), 0);
+      expect(out).toContain(`Barili travolti: ${total} soldati persi`);
+    }
+  });
+
+  test('su più seed travolge quasi tutti i barili', () => {
+    let hit = 0;
+    let total = 0;
+    for (const { out } of runs) {
+      const [, h, t] = out.match(/barili: (\d+)\/(\d+)/);
+      hit += Number(h);
+      total += Number(t);
+    }
+    // Soglia aggregata: con i tracciati casuali qualche barile può morire
+    // sotto il fuoco della folla, ma deve restare un'eccezione. Il totale
+    // include anche i barili mancati.
+    expect(total).toBeGreaterThan(100);
+    expect(hit / total).toBeGreaterThanOrEqual(0.85);
   });
 });

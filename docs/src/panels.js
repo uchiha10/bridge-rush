@@ -12,7 +12,9 @@
  * essere un lato che nessuno sceglie mai. Dai livelli 2+ ogni coppia affianca
  * +25% o +40% a un fisso che vale una quota della folla tipica a quel punto del
  * ponte (primo pannello e centrali compresi), così i due lati restano vicini
- * invece di essere decisi in partenza (vedi CONFIG.panels.panelCrowd).
+ * invece di essere decisi in partenza (vedi CONFIG.panels.panelCrowd). Alcune
+ * coppie sono a rischio (CONFIG.panels.risk): un lato dà più folla ma rallenta
+ * la folla fino a fine livello, l'altro toglie folla e regala una reliquia.
  *
  * Quando la folla attraversa la coppia, si applica UNA sola operazione (quella
  * del lato in cui si trova il centro folla) e la coppia si spegne, così non si
@@ -34,6 +36,8 @@ export function isPositive(op) {
  * che è una perdita (solo la coppia tutorial).
  */
 export function panelTone(op) {
+  if (op.relic) return 'relic';
+  if (op.slow) return 'risk';
   if (!isPositive(op)) return 'loss';
   return op.kind === 'add' ? 'flat' : 'percent';
 }
@@ -42,6 +46,8 @@ const TONES = {
   percent: { fill: '#3b82f6', edge: '#bfdbfe', label: 'rgba(37, 99, 235, 0.94)' },
   flat: { fill: '#22c55e', edge: '#bbf7d0', label: 'rgba(22, 163, 74, 0.94)' },
   loss: { fill: '#ef4444', edge: '#fecaca', label: 'rgba(220, 38, 38, 0.94)' },
+  risk: { fill: '#f59e0b', edge: '#fde68a', label: 'rgba(180, 83, 9, 0.95)' },
+  relic: { fill: '#a855f7', edge: '#e9d5ff', label: 'rgba(126, 34, 206, 0.94)' },
 };
 
 /**
@@ -161,22 +167,35 @@ export function panelOutcome(operation, count, run = {}) {
 }
 
 export function formatOperation(op) {
+  let text;
   switch (op.kind) {
     case 'add':
-      return `+${op.value}`;
+      text = `+${op.value}`;
+      break;
     case 'sub':
-      return `-${op.value}`;
+      text = `-${op.value}`;
+      break;
     case 'addPercent':
-      return `+${op.value}%`;
+      text = `+${op.value}%`;
+      break;
     case 'subPercent':
-      return `-${op.value}%`;
+      text = `-${op.value}%`;
+      break;
     case 'mul':
-      return `×${op.value}`;
+      text = `×${op.value}`;
+      break;
     case 'div':
-      return `÷${op.value}`;
+      text = `÷${op.value}`;
+      break;
     default:
-      return '?';
+      text = '?';
   }
+
+  // Sul cartello scriviamo il nome breve della reliquia (lo stesso dei
+  // santuari): la scelta è informata, come nel modello della simulazione.
+  if (op.relic) text += ` +${op.relic.short ?? op.relic.name ?? 'RELIQUIA'}`;
+  if (op.slow) text += ` -${Math.round(op.slow * 100)}% VEL`;
+  return text;
 }
 
 export class PanelPair {
@@ -240,9 +259,13 @@ export class PanelPair {
     );
     this.group.add(edges);
 
-    // Operazione scritta in grande: dice DI CHE TIPO è il guadagno.
+    // Operazione scritta in grande: dice DI CHE TIPO è il guadagno. I patti a
+    // rischio hanno anche il costo o il premio: la pillola è più larga e più
+    // alta, così il testo resta grande anche sul telefono.
+    const special = Boolean(op.relic || op.slow);
     const label = new LabelSprite({
-      height: 0.88,
+      height: special ? 1.15 : 0.88,
+      aspect: special ? 4.4 : 2,
       background: tone.label,
     });
     label.setText(formatOperation(op));

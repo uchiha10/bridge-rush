@@ -14,7 +14,11 @@
  *  - la folla avanza alla velocità del livello e attraversa i pannelli veri;
  *    `panelSkill` è la probabilità di scegliere il lato migliore: le coppie
  *    affiancano una percentuale e una quantità fissa, quindi quale convenga
- *    dipende dal conteggio di quel momento;
+ *    dipende dal conteggio di quel momento. Nei pannelli a rischio i patti si
+ *    confrontano per folla × potenza di fuoco × velocità (proxy dichiarato): il
+ *    lato lento moltiplica la velocità del livello (usata da barili e orde), il
+ *    lato reliquia applica subito la reliquia con il peso atteso dalla
+ *    `panelSkill` e la conta nel trascinamento;
  *  - barili e orde si ingaggiano a `bulletSpeed × bulletLife` (raggio utile) e
  *    possono essere abbattuti prima del contatto: il tempo di abbattimento è
  *    HP / (DPS × efficienza), quello di arrivo è distanza / velocità;
@@ -49,6 +53,8 @@
  * Uso:
  *   bun tools/balance-sim.js
  *   bun tools/balance-sim.js --levels=14
+ *   bun tools/balance-sim.js --seed=7       # tracciato di un altro giro
+ *   bun tools/balance-sim.js --riskCrowd=40 --riskSlow=0.2 --riskRelic=10
  *   bun tools/balance-sim.js --hp=0.8 --crowd=0.6
  *   bun tools/balance-sim.js --core=0        # modello senza punto debole
  */
@@ -71,7 +77,7 @@ import {
   volleyInterval,
 } from '../docs/src/balance.js';
 import { applyOperation as applyPanelOperation } from '../docs/src/panels.js';
-import { formatCompact } from '../docs/src/utils.js';
+import { formatCompact, mulberry32 } from '../docs/src/utils.js';
 
 /* ----------------------------- argomenti ----------------------------- */
 
@@ -85,10 +91,19 @@ const args = new Map(
 const number = (key, fallback) => (args.has(key) ? Number(args.get(key)) : fallback);
 
 const levels = Math.max(1, Math.round(number('levels', 14)));
+// Seme del tracciato: 1337 è quello storico della simulazione.
+const baseSeed = Math.round(number('seed', 1337));
 
 // Le manopole si possono provare senza toccare il file di config.
 if (args.has('hp')) CONFIG.balance.hpPowerExponent = number('hp', CONFIG.balance.hpPowerExponent);
 if (args.has('crowd')) CONFIG.balance.bossCrowdExponent = number('crowd', CONFIG.balance.bossCrowdExponent);
+if (args.has('riskCrowd')) CONFIG.panels.risk.crowdPercent = number('riskCrowd', CONFIG.panels.risk.crowdPercent);
+if (args.has('riskSlow')) CONFIG.panels.risk.slowFraction = number('riskSlow', CONFIG.panels.risk.slowFraction);
+if (args.has('riskRelic')) CONFIG.panels.risk.relicPercent = number('riskRelic', CONFIG.panels.risk.relicPercent);
+if (args.has('riskMinSpeed')) {
+  CONFIG.panels.risk.minSpeedMul = number('riskMinSpeed', CONFIG.panels.risk.minSpeedMul);
+}
+if (args.has('riskChance')) CONFIG.panels.risk.chance = number('riskChance', CONFIG.panels.risk.chance);
 
 // Quota di colpi che centra il core esposto. Di default è la geometria: il
 // core è largo `weakPointRadius` contro il corpo di raggio `radius`. Con
@@ -127,6 +142,10 @@ const SCENARIOS = [
 /* --------------------------- layout dei livelli --------------------------- */
 
 function buildLayout(level, power) {
+  // Il gioco estrae un tracciato nuovo a ogni tentativo; qui il seme scelto
+  // (default fisso) rende la simulazione ripetibile (vedi il test "due
+  // esecuzioni identiche").
+  Math.random = mulberry32(baseSeed + level * 977);
   const scene = new THREE.Scene();
   const effects = { popup() {}, ring() {}, update() {} };
   const built = new Level({ scene, effects, number: level, power });
@@ -186,6 +205,86 @@ function expectedPanel(count, event, skill, stats) {
   // "Leggere il pannello" = prendere il lato che lascia più soldati con QUESTO
   // conteggio: con 20 soldati la quantità fissa batte +40%, con 200 no.
   return skill * Math.max(left, right) + (1 - skill) * Math.min(left, right);
+}
+
+const cloneStats = (stats) => ({ ...stats, copies: { ...stats.copies } });
+const RELIC_MULTIPLIERS = new Set(['damageMul', 'fireRateMul', 'speedMul', 'recruitMul']);
+const isRiskPanel = (event) =>
+  Boolean(event.left?.relic || event.left?.slow || event.right?.relic || event.right?.slow);
+
+/**
+ * Applica una reliquia con peso `weight`: 1 = presa piena (come il gioco), tra 0
+ * e 1 = effetto atteso di una scelta che il giocatore fa solo con probabilità
+ * `weight`. Sui moltiplicatori si interpola l'esponente (come `applyScaled`),
+ * sui bonus piatti si interpola linearmente; le copie crescono di `weight`.
+ */
+function applyRelicWeight(stats, relic, weight) {
+  if (weight <= 0) return;
+  if (weight >= 1) {
+    applyRelic(stats, relic);
+    return;
+  }
+
+  const trial = cloneStats(stats);
+  applyRelic(trial, relic);
+  for (const key of Object.keys(stats)) {
+    if (key === 'copies') continue;
+    const before = stats[key];
+    const after = trial[key];
+    if (after === before) continue;
+    if (RELIC_MULTIPLIERS.has(key) && before > 0 && after > 0) {
+      stats[key] = before * Math.pow(after / before, weight);
+    } else {
+      stats[key] = before + (after - before) * weight;
+    }
+  }
+  stats.copies[relic.id] = (stats.copies[relic.id] ?? 0) + weight;
+}
+
+/**
+ * Pannello a rischio: un lato dà più folla ma rallenta il livello, l'altro dà
+ * meno folla e una reliquia. Il lato migliore si sceglie con un punteggio
+ * dichiarato (folla × potenza di fuoco × velocità effettiva), non solo con la
+ * folla: il lato lento paga la penalità e il lato reliquia conta la reliquia.
+ * `panelSkill` resta la probabilità di prendere il lato migliore; l'altro esito
+ * entra come valore atteso, così la simulazione resta deterministica.
+ */
+function expectedRiskPanel(count, event, skill, stats, levelSpeedMul) {
+  const options = [event.left, event.right].map((op) => {
+    const nextStats = cloneStats(stats);
+    if (op.relic) applyRelic(nextStats, op.relic);
+    const slowMul =
+      op.slow > 0
+        ? Math.max(CONFIG.panels.risk.minSpeedMul, levelSpeedMul * (1 - op.slow))
+        : levelSpeedMul;
+    const nextCount = clampCrowd(applyPanelOperation(op, count, stats));
+    const value = nextCount * firePower(nextStats) * nextStats.speedMul * slowMul;
+    return { op, count: nextCount, slowMul, value };
+  });
+
+  const better = options[0].value >= options[1].value ? options[0] : options[1];
+  const worse = better === options[0] ? options[1] : options[0];
+  const betterWeight = skill;
+  const worseWeight = 1 - skill;
+  const relicOption = better.op.relic ? better : worse.op.relic ? worse : null;
+  const relicWeight = relicOption
+    ? relicOption === better
+      ? betterWeight
+      : worseWeight
+    : 0;
+
+  if (relicOption && relicWeight > 0) {
+    applyRelicWeight(stats, relicOption.op.relic, relicWeight);
+  }
+
+  return {
+    crowd: betterWeight * better.count + worseWeight * worse.count,
+    speedMul: betterWeight * better.slowMul + worseWeight * worse.slowMul,
+    relicProbability: relicWeight,
+    // Solo il teorico (skill 1) sceglie una reliquia in modo deterministico:
+    // serve a riportare la scelta nella run globale per i livelli successivi.
+    pickedRelic: skill >= 1 && relicWeight >= 1 ? relicOption.op.relic : null,
+  };
 }
 
 /* --------------------------- scontro col boss ---------------------------- */
@@ -341,11 +440,10 @@ let relics = 0;
 for (let level = 1; level <= levels; level += 1) {
   const power = firePower(stats); // potenza a inizio livello: è quella che usa Level
   const layout = buildLayout(level, power);
-  const speed =
-    Math.min(
-      CONFIG.movement.maxSpeed,
-      CONFIG.movement.baseSpeed + (level - 1) * CONFIG.movement.speedPerLevel
-    ) * stats.speedMul;
+  const baseSpeed = Math.min(
+    CONFIG.movement.maxSpeed,
+    CONFIG.movement.baseSpeed + (level - 1) * CONFIG.movement.speedPerLevel
+  );
   const range = CONFIG.combat.bulletSpeed * CONFIG.combat.bulletLife;
 
   const row = {
@@ -374,14 +472,20 @@ for (let level = 1; level <= levels; level += 1) {
     picks.push(best);
   }
 
+  // Reliquie dei pannelli a rischio prese dal teorico: entrano nella run
+  // globale come le scelte dei santuari, per il trascinamento del livello dopo.
+  const panelRelics = [];
+
   for (const scenario of SCENARIOS) {
     // Ogni scenario parte dalle stesse reliquie della run e le applica mano a
     // mano che attraversa i santuari: gli scenari non si influenzano tra loro.
-    const local = { ...stats, copies: { ...stats.copies } };
+    const local = cloneStats(stats);
     let crowd = startCrowd;
+    let levelSpeedMul = 1; // penalità dei pannelli a rischio, fino a fine livello
     let margin = Infinity; // secondi di fuoco in più prima del contatto, minimo del livello
     let hordeMargin = Infinity; // capacità di fuoco / nemici, minimo del livello
     const losses = { horde: 0, barrel: 0 };
+    const risk = { pairs: 0, relicSide: 0, crowdSide: 0, minSpeedMul: 1 };
 
     for (const event of layout.events) {
       if (event.kind === 'shrine') {
@@ -398,9 +502,32 @@ for (let level = 1; level <= levels; level += 1) {
       }
 
       if (event.kind === 'panel') {
-        crowd = expectedPanel(crowd, event, scenario.panelSkill, local);
+        if (isRiskPanel(event)) {
+          const outcome = expectedRiskPanel(
+            crowd,
+            event,
+            scenario.panelSkill,
+            local,
+            levelSpeedMul
+          );
+          crowd = outcome.crowd;
+          levelSpeedMul = outcome.speedMul;
+          risk.pairs += 1;
+          risk.relicSide += outcome.relicProbability;
+          risk.crowdSide += 1 - outcome.relicProbability;
+          risk.minSpeedMul = Math.min(risk.minSpeedMul, levelSpeedMul);
+          if (scenario.id === 'teorico' && outcome.pickedRelic) {
+            panelRelics.push(outcome.pickedRelic);
+          }
+        } else {
+          crowd = expectedPanel(crowd, event, scenario.panelSkill, local);
+        }
         continue;
       }
+
+      // Come in partita: velocità del livello, reliquie della run (anche
+      // quelle prese in questo livello) e penalità dei pannelli a rischio.
+      const speed = baseSpeed * local.speedMul * levelSpeedMul;
 
       if (event.kind === 'barrel') {
         const dps =
@@ -480,6 +607,7 @@ for (let level = 1; level <= levels; level += 1) {
       losses,
       margin,
       hordeMargin,
+      risk,
       noCore,
       legacy,
     };
@@ -496,9 +624,11 @@ for (let level = 1; level <= levels; level += 1) {
     }
   }
 
-  // Le reliquie del livello entrano nella run per il trascinamento successivo.
+  // Le reliquie del livello entrano nella run per il trascinamento successivo,
+  // comprese quelle prese dal teorico nei pannelli a rischio.
   for (const relic of picks) applyRelic(stats, relic);
-  relics += picks.length;
+  for (const relic of panelRelics) applyRelic(stats, relic);
+  relics += picks.length + panelRelics.length;
 
   // Lo scenario "teorico" è quello che passa il livello: è la folla che si
   // porta avanti. Gli altri due sono controfattuali sullo stesso livello.
@@ -515,7 +645,7 @@ const delta = (value, base) => `${value >= base ? '+' : ''}${fixed((value / base
 const saturated = (value) => value >= CONFIG.crowd.maxCount * 0.99;
 
 console.log(
-  `\nSimulazione bilanciamento · ${levels} livelli · ` +
+  `\nSimulazione bilanciamento · ${levels} livelli · seed ${baseSeed} · ` +
     `hpPowerExponent ${CONFIG.balance.hpPowerExponent} · ` +
     `bossCrowdExponent ${CONFIG.balance.bossCrowdExponent}\n`
 );
@@ -550,6 +680,27 @@ for (const row of rows) {
       cell(row.stops.distratto.crowd),
       pad(formatCompact(row.stops.teorico.hp), 12, true),
     ].join(' ')
+  );
+}
+
+console.log('\nPannelli a rischio (valori attesi; velocità minima = moltiplicatore del livello)');
+for (const s of SCENARIOS) {
+  let pairs = 0;
+  let relicSide = 0;
+  let crowdSide = 0;
+  let minSpeed = 1;
+  for (const row of rows) {
+    const risk = row.stops[s.id].risk;
+    pairs += risk.pairs;
+    relicSide += risk.relicSide;
+    crowdSide += risk.crowdSide;
+    minSpeed = Math.min(minSpeed, risk.minSpeedMul);
+  }
+  console.log(
+    `  ${pad(s.label, 9)} coppie ${pad(pairs, 2, true)} · ` +
+      `lato folla ${pad(fixed(crowdSide, 1), 4, true)} · ` +
+      `lato reliquia ${pad(fixed(relicSide, 1), 4, true)} · ` +
+      `velocità minima ${fixed(minSpeed, 2)}×`
   );
 }
 

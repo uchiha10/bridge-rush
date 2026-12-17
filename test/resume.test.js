@@ -99,7 +99,7 @@ describe('ripresa a metà ponte', () => {
     resumed.nextLevel();
     expect(resumed.state).toBe('playing');
     expect(resumed.levelNumber).toBe(2);
-    expect(resumed.crowd.count).toBe(carriedCrowd(soldati, 1));
+    expect(resumed.crowd.count).toBe(carriedCrowd(soldati, resumed.relics.length));
     expect(readRun().won).toBe(false);
   });
 

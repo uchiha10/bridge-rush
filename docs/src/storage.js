@@ -114,7 +114,8 @@ function scoreFloor(level, won) {
 /**
  * Run in corso, come checkpoint: livello, folla, reliquie, punto del ponte (`z`,
  * 0 = via), scudi ancora carichi (`shield`, null = salvataggio vecchio, che
- * riparte con tutti quelli delle reliquie), soldati persi per causa nella run
+ * riparte con tutti quelli delle reliquie), penalità di velocità dei pannelli
+ * a rischio (`slow`, 1 = nessuna), soldati persi per causa nella run
  * (`lost`) e nel livello in corso (`levelLost`), più
  * `won` (livello già vinto: alla ripresa si rivede la schermata di vittoria).
  * La scena 3D non si salva: si ricostruisce il livello e si riporta la folla al
@@ -143,6 +144,11 @@ export function readRun() {
     // Scudi assenti (salvataggio vecchio) o impossibili: null, cioè le cariche
     // piene delle reliquie.
     const shield = raw.shield == null || !(shields >= 0) ? null : Math.floor(shields);
+    const savedSlow = Number(raw.slow);
+    const slow =
+      Number.isFinite(savedSlow) && savedSlow > 0
+        ? Math.min(1, Math.max(CONFIG.panels.risk.minSpeedMul, savedSlow))
+        : 1;
 
     return {
       level,
@@ -150,6 +156,7 @@ export function readRun() {
       relics,
       z: Number.isFinite(savedZ) && savedZ > 0 ? savedZ : 0,
       shield,
+      slow,
       // Punteggio rotto, negativo o assente (checkpoint vecchio): si riparte dal
       // minimo dei livelli vinti.
       score: Number.isFinite(savedScore) && savedScore >= 0 ? savedScore : scoreFloor(level, won),
@@ -186,12 +193,13 @@ export function writeRun({
   relics = [],
   z = 0,
   shield = 0,
+  slow = 1,
   score = 0,
   lost = {},
   levelLost = {},
   won = false,
 }) {
-  const next = { level, crowd, relics, z, shield, score, lost, levelLost, won };
+  const next = { level, crowd, relics, z, shield, slow, score, lost, levelLost, won };
   const current = readRun();
   if (current && compareRuns(current, next) > 0) return;
   write(RUN_KEY, JSON.stringify(next));
