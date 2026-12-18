@@ -166,36 +166,34 @@ export function panelOutcome(operation, count, run = {}) {
   return crowdOutcome(count, applyOperation(operation, count, run));
 }
 
-export function formatOperation(op) {
-  let text;
+/** Un patto a rischio ha il rallentamento o la reliquia. */
+function isRisk(op) {
+  return Boolean(op.relic || op.slow);
+}
+
+/** Testo del costo di velocità dei patti a rischio (es. "-25% VEL"). */
+export function formatSlow(slow) {
+  return `-${Math.round(slow * 100)}% VEL`;
+}
+
+/** Testo base di un'operazione: i pannelli parlano sempre di SOLDATI. */
+export function formatAmount(op) {
   switch (op.kind) {
     case 'add':
-      text = `+${op.value}`;
-      break;
+      return `+${op.value} SOLDATI`;
     case 'sub':
-      text = `-${op.value}`;
-      break;
+      return `-${op.value} SOLDATI`;
     case 'addPercent':
-      text = `+${op.value}%`;
-      break;
+      return `+${op.value}% SOLDATI`;
     case 'subPercent':
-      text = `-${op.value}%`;
-      break;
+      return `-${op.value}% SOLDATI`;
     case 'mul':
-      text = `×${op.value}`;
-      break;
+      return `×${op.value} SOLDATI`;
     case 'div':
-      text = `÷${op.value}`;
-      break;
+      return `÷${op.value} SOLDATI`;
     default:
-      text = '?';
+      return '?';
   }
-
-  // Sul cartello scriviamo il nome breve della reliquia (lo stesso dei
-  // santuari): la scelta è informata, come nel modello della simulazione.
-  if (op.relic) text += ` +${op.relic.short ?? op.relic.name ?? 'RELIQUIA'}`;
-  if (op.slow) text += ` -${Math.round(op.slow * 100)}% VEL`;
-  return text;
 }
 
 export class PanelPair {
@@ -206,6 +204,7 @@ export class PanelPair {
     this.fade = 1;
     this.leftOp = leftOp;
     this.rightOp = rightOp;
+    this.risk = isRisk(leftOp) || isRisk(rightOp);
     this.fadeMaterials = [];
 
     this.group = new THREE.Group();
@@ -259,19 +258,43 @@ export class PanelPair {
     );
     this.group.add(edges);
 
-    // Operazione scritta in grande: dice DI CHE TIPO è il guadagno. I patti a
-    // rischio hanno anche il costo o il premio: la pillola è più larga e più
-    // alta, così il testo resta grande anche sul telefono.
-    const special = Boolean(op.relic || op.slow);
+    // Operazione scritta in grande: i pannelli normali dicono sempre SOLDATI,
+    // così si capisce su cosa agisce il numero. I patti a rischio usano due
+    // righe: sopra il guadagno (o l'effetto della reliquia), sotto il costo.
+    const special = isRisk(op);
+    const labelHeight = special ? 1.1 : 0.95;
+    const labelAspect = special ? 4.8 : 3.6;
     const label = new LabelSprite({
-      height: special ? 1.15 : 0.88,
-      aspect: special ? 4.4 : 2,
+      height: labelHeight,
+      aspect: labelAspect,
       background: tone.label,
     });
-    label.setText(formatOperation(op));
-    label.position.set(x, panelHeight * 0.66, -0.24);
+    label.setText(op.relic?.shortEffect ?? formatAmount(op));
+    // Sopra il contatore della folla: le pillole larghe dei patti arrivano
+    // vicino al centro e non devono coprire il testo.
+    if (special) label.renderOrder = 21;
+    const labelY = special ? panelHeight - 0.08 - labelHeight / 2 : panelHeight * 0.66;
+    label.position.set(x, labelY, -0.24);
     this.group.add(label);
     this.fadeMaterials.push({ material: label.material, base: 1 });
+
+    if (special) {
+      const detailHeight = 0.95;
+      const detail = new LabelSprite({
+        height: detailHeight,
+        aspect: 5.2,
+        background: tone.label,
+      });
+      detail.setText(
+        op.relic
+          ? `${formatAmount(op)} · ${op.relic.short ?? op.relic.name}`
+          : formatSlow(op.slow)
+      );
+      detail.renderOrder = 21;
+      detail.position.set(x, labelY - labelHeight / 2 - 0.06 - detailHeight / 2, -0.24);
+      this.group.add(detail);
+      this.fadeMaterials.push({ material: detail.material, base: 1 });
+    }
   }
 
   /**

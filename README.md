@@ -4,10 +4,10 @@ Prototipo giocabile di crowd runner 3D verticale in stile Last War, fatto con Th
 Guida la folla lungo un ponte, passa sui pannelli matematici per moltiplicare i soldati
 (il primo è sempre `+10 / −5`, gli altri affiancano una percentuale e una quantità fissa:
 quale convenga dipende dai soldati che hai in quel momento, quindi la scelta va
-letta e calcolata: nessun cartello dice quale lato è meglio. Dal livello 2 alcuni
-pannelli sono patti a rischio: `+30%` di folla ma `−25%` di velocità fino a fine
-livello, oppure `−10%` di folla e una reliquia casuale (il cartello ne mostra il nome,
-come ai santuari); con la folla al massimo
+letta e calcolata: nessun cartello dice quale lato è meglio. I cartelli scrivono
+sempre `SOLDATI`; dal livello 2 alcuni pannelli sono patti a rischio: `+30% SOLDATI`
+ma `−25% VEL` fino a fine livello, oppure `−10% SOLDATI` e una reliquia casuale (il
+cartello mostra l'effetto breve in grande e sotto costo e nome); con la folla al massimo
 (`crowd.maxCount`) i soldati che il tetto non lascia entrare diventano secondi di fuoco
 rapido ×2, uno ogni 40 soldati e mai meno di uno — la stessa regola vale per i pannelli,
 per i premi dei barili e per il saccheggio), evita i barili — alcuni
@@ -251,9 +251,9 @@ visibili, cadenza con il tetto `effectiveFireRate`, danno per colpo oltre i visi
 non possono divergere in silenzio. Un blocco verifica che la scelta dei pannelli sia
 una vera scelta: la percentuale conviene con la folla piccola, la quantità fissa con
 quella grande, e il tutorial resta l'unica coppia premio/punizione. Un altro blocco
-controlla i pannelli a rischio (fuori dal livello 1, con i due patti, il nome della
-reliquia sul cartello e gli effetti su folla, velocità e reliquia). Un altro blocco
-verifica che al tetto della folla i pannelli non sprecino la ricompensa: i soldati in
+controlla i pannelli a rischio (fuori dal livello 1, con i due patti, effetto breve,
+costo e nome della reliquia sul cartello e gli effetti su folla, velocità e reliquia).
+Un altro blocco verifica che al tetto della folla i pannelli non sprecino la ricompensa: i soldati in
 eccesso diventano secondi di fuoco rapido (mai sotto il minimo), mentre le operazioni in
 perdita restano perdite. La stessa regola (`crowdOutcome`) copre i premi in soldati di
 barili e saccheggio, e un test controlla che pannelli e premi in soldati diano lo stesso

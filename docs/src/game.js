@@ -24,7 +24,7 @@ import {
   writeQuality,
   writeRun,
 } from './storage.js';
-import { crowdOutcome, formatOperation, panelOutcome } from './panels.js';
+import { crowdOutcome, formatAmount, formatSlow, panelOutcome } from './panels.js';
 import { RARITIES, RELICS, applyRelic, createRunStats, rollChoices } from './relics.js';
 import {
   carriedCrowd,
@@ -418,6 +418,7 @@ export class Game {
     const y = this.crowd.label.position.y + 0.8;
     const z = this.crowd.position.z;
 
+    const slowText = operation.slow > 0 ? formatSlow(operation.slow) : null;
     if (rapidFireSeconds > 0) {
       // Folla al tetto: la ricompensa non si butta, cambia forma.
       this.grantBoost(rapidFireSeconds);
@@ -432,7 +433,14 @@ export class Game {
           : positive
             ? 'rgba(37, 99, 235, 0.94)'
             : 'rgba(220, 38, 38, 0.94)';
-      this.effects.popup(formatOperation(operation), x, y, z, { background });
+      // Popup del solo guadagno/costo: il rallentamento e la reliquia hanno il
+      // loro popup separato, così il testo non si rimpicciolisce.
+      this.effects.popup(formatAmount(operation), x, y, z, { background });
+    }
+    if (slowText) {
+      this.effects.popup(slowText, x, y + 0.8, z, {
+        background: 'rgba(180, 83, 9, 0.95)',
+      });
     }
 
     // Lato "reliquia" dei pannelli a rischio: la reliquia scelta dal livello
@@ -1039,9 +1047,12 @@ export class Game {
       this.state === 'menu' ? 0 : (this.level?.shrineFocus?.(this.crowd.position.z) ?? 0);
     const pan = 1 - CONFIG.shrines.focusCenter * focus;
 
-    // Il conteggio 3D coprirebbe la colonna dei cartelli del santuario:
-    // sfuma quando la camera si centra sul cancello. L'HUD tiene il numero.
-    const badge = clamp(1 - (focus - 0.5) / 0.35, 0, 1);
+    // Il conteggio 3D coprirebbe la colonna dei cartelli del santuario o le
+    // pillole larghe dei patti: sfuma quando la camera si centra sul cancello e
+    // vicino ai pannelli a rischio. L'HUD tiene sempre il numero.
+    const badge =
+      clamp(1 - (focus - 0.5) / 0.35, 0, 1) *
+      (this.level?.riskPanelFade?.(this.crowd.position.z) ?? 1);
     this.crowd.setLabelOpacity(badge * badge * (3 - 2 * badge));
 
     this.camera.position.x = lerp(

@@ -220,9 +220,9 @@ export const CONFIG = {
     // Pannelli a rischio (dal livello 2, mai nel livello 1 né nel tutorial):
     // una coppia speciale affianca due patti, uno per lato. Lato "folla": più
     // soldati subito ma la folla va più piano fino alla fine del livello. Lato
-    // "reliquia": meno soldati in cambio di una reliquia casuale, il cui nome
-    // breve è scritto sul cartello. Quale coppia sia a rischio lo decide il
-    // generatore del livello (`chance` per coppia).
+    // "reliquia": meno soldati in cambio di una reliquia casuale, di cui il
+    // cartello scrive nome breve ed effetto. Quale coppia sia a rischio lo
+    // decide il generatore del livello (`chance` per coppia).
     risk: {
       fromLevel: 2,
       chance: 0.35,

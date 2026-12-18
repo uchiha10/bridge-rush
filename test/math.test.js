@@ -25,7 +25,8 @@ import {
 } from '../docs/src/balance.js';
 import {
   applyOperation,
-  formatOperation,
+  formatAmount,
+  formatSlow,
   panelFlat,
   panelTone,
   typicalCrowdAtPanel,
@@ -497,18 +498,12 @@ describe('pannelli a rischio: rischio e premio', () => {
     expect(applyOperation(gamble, 100)).toBeGreaterThan(100);
     expect(applyOperation(bargain, 100)).toBeLessThan(100);
     // I valori arrivano dal config: il tuning si cambia lì senza toccare i test.
-    expect(formatOperation(gamble)).toBe(
-      `+${risk.crowdPercent}% -${Math.round(risk.slowFraction * 100)}% VEL`
-    );
-    // Il lato reliquia dice quale reliquia si ottiene, con il nome breve dei
-    // santuari, così la scelta non è alla cieca.
-    expect(formatOperation(bargain)).toBe(`-${risk.relicPercent}% +${RELICS[0].short}`);
-    for (const relic of RELICS) {
-      expect(formatOperation({ ...bargain, relic })).toBe(
-        `-${risk.relicPercent}% +${relic.short}`
-      );
-    }
-    expect(formatOperation({ kind: 'addPercent', value: 40 })).toBe('+40%');
+    expect(formatAmount(gamble)).toBe(`+${risk.crowdPercent}% SOLDATI`);
+    expect(formatSlow(gamble.slow)).toBe(`-${Math.round(risk.slowFraction * 100)}% VEL`);
+    expect(formatAmount(bargain)).toBe(`-${risk.relicPercent}% SOLDATI`);
+    expect(formatAmount({ kind: 'addPercent', value: 40 })).toBe('+40% SOLDATI');
+    expect(formatAmount({ kind: 'add', value: 10 })).toBe('+10 SOLDATI');
+    expect(formatAmount({ kind: 'sub', value: 5 })).toBe('-5 SOLDATI');
   });
 
   test('toni e formato distinti per i patti', () => {

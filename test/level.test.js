@@ -82,14 +82,21 @@ describe('Level: pannelli a rischio', () => {
     }
   };
 
-  test('il livello 1 non ne ha e il tutorial resta +10 / -5', () => {
+  test('il livello 1 non ne ha e il tutorial resta +10 / -5 SOLDATI', () => {
     for (let seed = 1; seed <= 10; seed += 1) {
       const level = withSeed(seed, () => makeLevel(1, 1));
       const [first] = level.panels;
       expect(first.leftOp).toEqual(CONFIG.panels.tutorial.good);
       expect(first.rightOp).toEqual(CONFIG.panels.tutorial.bad);
+      const tutorialLabels = [];
+      first.group.traverse((object) => {
+        if (object.isSprite && object.userData.text) tutorialLabels.push(object.userData.text);
+      });
+      expect(tutorialLabels).toContain('+10 SOLDATI');
+      expect(tutorialLabels).toContain('-5 SOLDATI');
 
       for (const panel of level.panels) {
+        expect(panel.risk).toBe(false);
         for (const op of [panel.leftOp, panel.rightOp]) {
           expect(op.slow ?? 0).toBe(0);
           expect(op.relic ?? null).toBeNull();
@@ -111,6 +118,7 @@ describe('Level: pannelli a rischio', () => {
         const relic = ops.find((op) => op.relic);
         if (!slow && !relic) continue;
         found += 1;
+        expect(panel.risk).toBe(true);
 
         expect(slow.kind).toBe('addPercent');
         expect(slow.value).toBe(risk.crowdPercent);
@@ -118,11 +126,52 @@ describe('Level: pannelli a rischio', () => {
         expect(relic.kind).toBe('subPercent');
         expect(relic.value).toBe(risk.relicPercent);
         expect(RELICS).toContain(relic.relic);
+
+        // Il cartello del lato reliquia mostra l'effetto breve in grande e,
+        // sotto, costo e nome.
+        const labels = [];
+        panel.group.traverse((object) => {
+          if (object.isSprite && object.userData.text) labels.push(object.userData.text);
+        });
+        expect(labels).toContain(relic.relic.shortEffect);
+        expect(labels).toContain(`-${risk.relicPercent}% SOLDATI · ${relic.relic.short}`);
+        expect(labels).toContain(`+${risk.crowdPercent}% SOLDATI`);
+        expect(labels).toContain(`-${Math.round(risk.slowFraction * 100)}% VEL`);
       }
       level.dispose();
     }
 
     expect(found).toBeGreaterThan(0);
+  });
+
+  test('il contatore 3D sfuma vicino a un patto e torna dopo', () => {
+    let checked = false;
+    for (let seed = 1; seed <= 12 && !checked; seed += 1) {
+      const level = withSeed(seed, () => makeLevel(4, 1));
+      const panel = level.panels.find((pair) => pair.risk);
+      if (panel) {
+        checked = true;
+        // Isola il patto: gli altri pannelli non devono influire sulla prova.
+        for (const other of level.panels) {
+          if (other !== panel) {
+            other.active = false;
+            other.fade = 0;
+          }
+        }
+        expect(level.riskPanelFade(panel.z - 20)).toBe(1);
+        expect(level.riskPanelFade(panel.z - 10)).toBeCloseTo(0.5, 10);
+        expect(level.riskPanelFade(panel.z - 8)).toBe(0);
+        panel.active = false;
+        panel.fade = 1;
+        expect(level.riskPanelFade(panel.z - 20)).toBe(0);
+        panel.fade = 0.5;
+        expect(level.riskPanelFade(panel.z - 20)).toBeCloseTo(0.5, 10);
+        panel.fade = 0;
+        expect(level.riskPanelFade(panel.z - 20)).toBe(1);
+      }
+      level.dispose();
+    }
+    expect(checked).toBe(true);
   });
 });
 
@@ -147,6 +196,19 @@ describe('Game: effetti dei pannelli a rischio', () => {
     expect(game.levelSpeedMul).toBeCloseTo(1 - slowFraction, 10);
     game.update(0);
     expect(game.speed).toBeCloseTo(speedBefore * (1 - slowFraction), 10);
+  });
+
+  test('alla folla massima il lato lento mostra anche -25% VEL', () => {
+    const game = newGame();
+    game.crowd.setCount(CONFIG.crowd.maxCount);
+    const popups = [];
+    game.effects.popup = (text) => popups.push(text);
+    const { crowdPercent, slowFraction } = CONFIG.panels.risk;
+
+    game.applyOperation({ kind: 'addPercent', value: crowdPercent, slow: slowFraction });
+
+    expect(popups.some((text) => text.includes('FUOCO ×2'))).toBe(true);
+    expect(popups).toContain(`-${Math.round(slowFraction * 100)}% VEL`);
   });
 
   test('più lati lenti si sommano, mai sotto minSpeedMul', () => {

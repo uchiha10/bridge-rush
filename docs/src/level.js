@@ -24,7 +24,13 @@ import {
   collapseCount,
   trampleLoss,
 } from './balance.js';
-import { mulberry32, pick, randRange, disposeObject3D, formatCompact } from './utils.js';
+import { mulberry32, pick, randRange, disposeObject3D, formatCompact, clamp } from './utils.js';
+
+// Il conteggio 3D della folla sparisce avvicinandosi ai patti: le pillole
+// larghe dei pannelli a rischio arrivano al centro e lo coprirebbero. Resta
+// visibile fino a 12 unità dal patto, poi sfuma fino a sparire a 8.
+const RISK_BADGE_FADE = 4;
+const RISK_BADGE_HIDE = 8;
 
 export class Level {
   constructor({
@@ -476,6 +482,25 @@ export class Level {
     });
 
     this.hordes.push(horde);
+  }
+
+  /**
+   * Opacità del conteggio 3D vicino ai patti (0 = nascosto). Dopo il
+   * passaggio rientra piano, mentre il pannello finisce di sfumare.
+   */
+  riskPanelFade(z) {
+    let fade = 1;
+    for (const pair of this.panels) {
+      if (!pair.risk || pair.fade <= 0) continue;
+      if (!pair.active) {
+        fade = Math.min(fade, 1 - pair.fade);
+        continue;
+      }
+      const distance = pair.z - z;
+      if (distance < 0) continue;
+      fade = Math.min(fade, clamp((distance - RISK_BADGE_HIDE) / RISK_BADGE_FADE, 0, 1));
+    }
+    return fade;
   }
 
   /* ------------------------------------------------------------------ */
