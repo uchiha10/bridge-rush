@@ -31,10 +31,13 @@
  *  - la folla di arrivo dipende quindi da pannelli e trascinamento, non dai
  *    pericoli: è la conclusione della simulazione, non un'ipotesi;
  *    un nemico che arriva tocca toglie 1 soldato;
- *  - le orde non hanno un asse: ogni colpo uccide (1 HP), quindi si calcola la
- *    capacità di fuoco nel tempo di avvicinamento. Come per i barili l'esito
- *    resta calcolato (i nemici che arrivano tolgono 1 soldato) e la
- *    simulazione stampa il margine minimo, così lo "0" è un dato;
+ *  - le orde non hanno un asse: i nemici hanno 1 HP, quindi si calcola la
+ *    capacità di fuoco nel tempo di avvicinamento. Perforanti e Schegge
+ *    moltiplicano i nemici abbattuti per colpo (`hordeKillsPerShot`), come nel
+ *    gioco; l'esito resta calcolato (i superstiti tolgono 1 soldato) e la
+ *    simulazione stampa il margine minimo, così lo "0" è un dato. Nella
+ *    scelta delle reliquie il loro valore conta solo per la quota di orde che
+ *    rischia davvero di non essere fermata (`hordeNeed`);
  *  - durante lo scontro `bossDodge` è la frazione di attacchi schivati: ogni
  *    colpo toglie `damageFraction` della folla, quindi il DPS cala mentre il
  *    boss è ancora in piedi.
@@ -68,9 +71,12 @@ import {
   bossEngagePower,
   bossHp,
   carriedCrowd,
+  combatPower,
   crowdDps,
   fireDamage,
   firePower,
+  hordeKillsPerShot,
+  hordeShortfall,
   shotsPerSecond,
   trampleFraction,
   trampleLoss,
@@ -196,6 +202,31 @@ const clampCrowd = (value) =>
   Math.max(1, Math.min(CONFIG.crowd.maxCount, Math.round(value)));
 
 /**
+ * Quanto le orde del livello sono una minaccia reale: quota media (pesata sui
+ * nemici) che la capacità di fuoco attuale non riesce a fermare. Se tutte le
+ * orde vengono abbattute vale 0, quindi Perforanti e Schegge non battono il
+ * danno; se qualcuna arriva alla folla sale verso 1.
+ */
+function hordeNeed(events, crowd, runStats, speed) {
+  const contact = Math.max(
+    0,
+    (CONFIG.enemies.activationDistance - 3) / (speed + CONFIG.enemies.speed)
+  );
+  const capacity =
+    shotsPerSecond(crowd, runStats.fireRateMul) * contact * hordeKillsPerShot(runStats);
+  let enemies = 0;
+  let shortfall = 0;
+
+  for (const event of events) {
+    if (event.kind !== 'horde' || event.count <= 0) continue;
+    enemies += event.count;
+    shortfall += hordeShortfall(capacity, event.count) * event.count;
+  }
+
+  return enemies > 0 ? shortfall / enemies : 0;
+}
+
+/**
  * Folla attesa dopo la coppia: media pesata dei due lati con `skill`. La
  * matematica dell'operazione è quella di `panels.js` (la stessa del gioco).
  */
@@ -244,12 +275,13 @@ function applyRelicWeight(stats, relic, weight) {
 /**
  * Pannello a rischio: un lato dà più folla ma rallenta il livello, l'altro dà
  * meno folla e una reliquia. Il lato migliore si sceglie con un punteggio
- * dichiarato (folla × potenza di fuoco × velocità effettiva), non solo con la
- * folla: il lato lento paga la penalità e il lato reliquia conta la reliquia.
+ * dichiarato (folla × potenza di combattimento × velocità effettiva), non solo
+ * con la folla: il lato lento paga la penalità e il lato reliquia conta la
+ * reliquia.
  * `panelSkill` resta la probabilità di prendere il lato migliore; l'altro esito
  * entra come valore atteso, così la simulazione resta deterministica.
  */
-function expectedRiskPanel(count, event, skill, stats, levelSpeedMul) {
+function expectedRiskPanel(count, event, skill, stats, levelSpeedMul, need) {
   const options = [event.left, event.right].map((op) => {
     const nextStats = cloneStats(stats);
     if (op.relic) applyRelic(nextStats, op.relic);
@@ -258,7 +290,8 @@ function expectedRiskPanel(count, event, skill, stats, levelSpeedMul) {
         ? Math.max(CONFIG.panels.risk.minSpeedMul, levelSpeedMul * (1 - op.slow))
         : levelSpeedMul;
     const nextCount = clampCrowd(applyPanelOperation(op, count, stats));
-    const value = nextCount * firePower(nextStats) * nextStats.speedMul * slowMul;
+    const value =
+      nextCount * combatPower(nextStats, need) * nextStats.speedMul * slowMul;
     return { op, count: nextCount, slowMul, value };
   });
 
@@ -454,8 +487,10 @@ for (let level = 1; level <= levels; level += 1) {
     stops: {},
   };
 
-  // Le reliquie si scelgono una volta per livello (miglior DPS) e sono uguali
+  // Le reliquie si scelgono una volta per livello (miglior valore: DPS ×
+  // beneficio delle orde, pesato sul bisogno reale del livello) e sono uguali
   // per tutti gli scenari: i delta misurano la folla, non le scelte di build.
+  const need = hordeNeed(layout.events, startCrowd, stats, baseSpeed * stats.speedMul);
   const picks = [];
   for (const choices of layout.shrineOffers) {
     let best = choices[0];
@@ -463,7 +498,7 @@ for (let level = 1; level <= levels; level += 1) {
     for (const relic of choices) {
       const trial = { ...stats, copies: { ...stats.copies } };
       applyRelic(trial, relic);
-      const gain = Math.log(firePower(trial));
+      const gain = Math.log(combatPower(trial, need));
       if (gain > bestGain) {
         bestGain = gain;
         best = relic;
@@ -503,12 +538,19 @@ for (let level = 1; level <= levels; level += 1) {
 
       if (event.kind === 'panel') {
         if (isRiskPanel(event)) {
+          const need = hordeNeed(
+            layout.events,
+            crowd,
+            local,
+            baseSpeed * local.speedMul * levelSpeedMul
+          );
           const outcome = expectedRiskPanel(
             crowd,
             event,
             scenario.panelSkill,
             local,
-            levelSpeedMul
+            levelSpeedMul,
+            need
           );
           crowd = outcome.crowd;
           levelSpeedMul = outcome.speedMul;
@@ -563,13 +605,15 @@ for (let level = 1; level <= levels; level += 1) {
       }
 
       // Orda: capacità di fuoco nel tempo di avvicinamento dall'attivazione.
-      // Ogni colpo uccide (i nemici hanno 1 HP), quindi i superstiti sono quelli
-      // che la folla non fa in tempo a colpire.
+      // I nemici hanno 1 HP e ogni proiettile ne abbatte fino a
+      // `hordeKillsPerShot` (Perforanti e Schegge compresi), quindi i superstiti
+      // sono quelli che la folla non fa in tempo a colpire.
       const contact = Math.max(
         0,
         (CONFIG.enemies.activationDistance - 3) / (speed + CONFIG.enemies.speed)
       );
-      const capacity = shotsPerSecond(crowd, local.fireRateMul) * contact;
+      const capacity =
+        shotsPerSecond(crowd, local.fireRateMul) * contact * hordeKillsPerShot(local);
       hordeMargin = Math.min(hordeMargin, capacity / event.count);
       const survivors = Math.max(0, event.count - capacity);
       crowd = Math.max(1, crowd - survivors);

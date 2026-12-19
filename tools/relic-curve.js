@@ -5,11 +5,13 @@
  * Costruisce i livelli veri (`docs/src/level.js`) con un seed fisso per
  * livello, così la curva è ripetibile, e usa le offerte reali dei santuari:
  * le stesse tre reliquie che il giocatore vede.
- * Poi simula una run prendendo a ogni santuario la reliquia che dà il guadagno
- * di DPS maggiore, con il codice vero del gioco:
+ * Poi simula una run prendendo a ogni santuario la reliquia con il valore
+ * maggiore (DPS × beneficio delle orde, pesato sul bisogno reale del livello),
+ * con il codice vero del gioco:
  *  - docs/src/relics.js: catalogo, createRunStats, applyRelic (rendimenti
  *    decrescenti sulle copie della stessa reliquia);
- *  - docs/src/balance.js: bossHp (HP del boss dalla potenza della run);
+ *  - docs/src/balance.js: bossHp (HP del boss dalla potenza della run),
+ *    combatPower e hordeKillsPerShot (DPS e Perforanti/Schegge);
  *  - docs/src/config.js: tutti i numeri, quindi basta cambiare stackDecay nel
  *    config e rilanciare.
  *
@@ -24,6 +26,7 @@
  *
  * Colonne:
  *   DPS×     moltiplicatore di danno × cadenza accumulato fino a quel livello
+ *   Orda×    nemici abbattibili per colpo contro le orde (Perforanti/Schegge)
  *   Crescita quanto è cresciuto il DPS in quel livello (DPS× / DPS× prima)
  *   Boss HP  HP del boss con la potenza accumulata fino a quel livello
  *            (bossHp = base × danno × cadenza, con i tetti del config)
@@ -32,7 +35,15 @@ import './dom-stub.js';
 import * as THREE from '../docs/vendor/three.module.js';
 import { CONFIG } from '../docs/src/config.js';
 import { applyRelic, createRunStats } from '../docs/src/relics.js';
-import { bossHp, firePower } from '../docs/src/balance.js';
+import {
+  bossHp,
+  combatPower,
+  firePower,
+  hordeKillsPerShot,
+  hordeShortfall,
+  referenceCrowd,
+  shotsPerSecond,
+} from '../docs/src/balance.js';
 import { Level } from '../docs/src/level.js';
 import { formatCompact, mulberry32 } from '../docs/src/utils.js';
 
@@ -58,6 +69,7 @@ if (args.has('floor')) CONFIG.relics.stackFloor = number('floor', CONFIG.relics.
 const scene = new THREE.Scene();
 const effects = { popup() {}, ring() {}, update() {} };
 const offers = [];
+const hordesByLevel = [];
 
 for (let level = 1; level <= levels; level += 1) {
   // Il gioco estrae un tracciato nuovo a ogni tentativo; qui il seme fisso
@@ -65,12 +77,46 @@ for (let level = 1; level <= levels; level += 1) {
   Math.random = mulberry32(1337 + level * 977);
   const built = new Level({ scene, effects, number: level });
   offers.push(built.shrines.map((shrine) => shrine.choices.map((choice) => choice.relic)));
+  hordesByLevel.push(built.hordes.map((horde) => ({ z: horde.z, count: horde.enemies.length })));
   built.dispose();
+}
+
+/**
+ * Bisogno reale delle orde nel livello, con la folla di riferimento: quota
+ * media (pesata sui nemici) che la capacità di fuoco attuale non ferma. Se le
+ * orde sono già sotto controllo vale 0, quindi Perforanti e Schegge non
+ * battono il danno.
+ */
+function hordeNeed(level, stats) {
+  const hordes = hordesByLevel[level - 1];
+  if (hordes.length === 0) return 0;
+
+  const baseSpeed = Math.min(
+    CONFIG.movement.maxSpeed,
+    CONFIG.movement.baseSpeed + (level - 1) * CONFIG.movement.speedPerLevel
+  );
+  const contact = Math.max(
+    0,
+    (CONFIG.enemies.activationDistance - 3) /
+      (baseSpeed * stats.speedMul + CONFIG.enemies.speed)
+  );
+  let enemies = 0;
+  let shortfall = 0;
+
+  for (const horde of hordes) {
+    const crowd = referenceCrowd(horde.z / CONFIG.bridge.length);
+    const capacity =
+      shotsPerSecond(crowd, stats.fireRateMul) * contact * hordeKillsPerShot(stats);
+    enemies += horde.count;
+    shortfall += hordeShortfall(capacity, horde.count) * horde.count;
+  }
+
+  return enemies > 0 ? shortfall / enemies : 0;
 }
 
 /* ----------------------------- simulazione ---------------------------- */
 
-const scoreOf = (stats) => Math.log(firePower(stats));
+const scoreOf = (stats, need) => Math.log(combatPower(stats, need));
 
 const stats = createRunStats();
 const rows = [];
@@ -82,11 +128,12 @@ for (let level = 1; level <= levels; level += 1) {
   for (const choices of offers[level - 1]) {
     let best = choices[0];
     let bestGain = -Infinity;
+    const need = hordeNeed(level, stats);
 
     for (const relic of choices) {
       const trial = { ...stats, copies: { ...stats.copies } };
       applyRelic(trial, relic);
-      const gain = scoreOf(trial) - scoreOf(stats);
+      const gain = scoreOf(trial, need) - scoreOf(stats, need);
       if (gain > bestGain) {
         bestGain = gain;
         best = relic;
@@ -103,6 +150,7 @@ for (let level = 1; level <= levels; level += 1) {
     level,
     picks,
     dps,
+    horde: hordeKillsPerShot(stats),
     growth: dps / levelStartDps,
     boss: bossHp(dps),
   });
@@ -130,6 +178,7 @@ console.log(
     pad('Lv', 3, true),
     pad('Scelte', 34),
     pad('DPS×', 9, true),
+    pad('Orda×', 7, true),
     pad('Crescita', 10, true),
     pad('Boss HP', 10, true),
   ].join(' ')
@@ -141,6 +190,7 @@ for (const row of rows) {
       pad(row.level, 3, true),
       pad(row.picks.join(','), 34),
       pad(fixed(row.dps), 9, true),
+      pad(`${fixed(row.horde)}×`, 7, true),
       pad(`${fixed(row.growth)}×`, 10, true),
       pad(formatCompact(row.boss), 10, true),
     ].join(' ')
@@ -154,6 +204,9 @@ const copies = Object.entries(stats.copies)
   .map(([id, count]) => `${id} ${count}`);
 
 console.log('');
-console.log(`Fine simulazione: DPS ×${fixed(last.dps)}, boss ${formatCompact(last.boss)} HP`);
+console.log(
+  `Fine simulazione: DPS ×${fixed(last.dps)}, orda ×${fixed(last.horde)} per colpo, ` +
+    `boss ${formatCompact(last.boss)} HP`
+);
 console.log(`Crescita media per livello: ${fixed(averageGrowth)}×`);
 console.log(`Reliquie raccolte: ${copies.join(' · ') || 'nessuna'}`);

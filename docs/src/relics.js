@@ -169,7 +169,37 @@ export const RELICS = [
       run.shieldCharges += 2;
     },
   },
+  {
+    id: 'pierce',
+    name: 'Proiettili perforanti',
+    chip: 'PERFORA',
+    short: 'PERFORANTI',
+    shortEffect: 'TRAFITTA +1 NEMICO',
+    rarity: 'rare',
+    effect: 'ogni proiettile attraversa un nemico in più',
+    apply(run) {
+      run.pierce += 1;
+    },
+  },
+  {
+    id: 'splash',
+    name: 'Schegge',
+    chip: 'SCHEGGE',
+    short: 'SCHEGGE',
+    shortEffect: '+1 NEMICO VICINO',
+    rarity: 'rare',
+    effect: 'ogni nemico colpito fa cadere un altro nemico vicino',
+    apply(run) {
+      run.splash += 1;
+    },
+  },
 ];
+
+/**
+ * Reliquie fuori dal livello 1: santuari e barili tesoro del primo livello
+ * usano solo il catalogo di prima, così il livello 1 resta identico.
+ */
+export const LEVEL_ONE_EXCLUDE = ['pierce', 'splash'];
 
 /** Statistiche di una run nuova: ogni reliquia moltiplica o somma qui. */
 export function createRunStats() {
@@ -181,6 +211,11 @@ export function createRunStats() {
     panelBonus: 0,
     lootBonus: 0,
     shieldCharges: 0,
+    // Regole di combattimento: nemici in più trafitti da ogni proiettile
+    // (Perforanti) e nemici vicini colpiti da ogni nemico raggiunto (Schegge).
+    // Sono bonus piatti: ogni copia aggiunge un nemico, senza rendimenti.
+    pierce: 0,
+    splash: 0,
     copies: {}, // quante volte è stata presa ogni reliquia (per i rendimenti)
   };
 }
@@ -198,7 +233,8 @@ export function stackWeight(copies) {
 /**
  * Applica la reliquia con la quota `weight`: sui moltiplicatori si riduce
  * l'esponente (+30% con quota 0,5 vale +14%), mentre i bonus piatti (scudi,
- * soldati extra) restano interi perché si sommano e non si compongono.
+ * soldati extra, perforanti, schegge) restano interi perché si sommano e non
+ * si compongono.
  */
 function applyScaled(stats, relic, weight) {
   if (weight >= 1) {
@@ -250,18 +286,20 @@ function rollRarity(rng) {
 
 /**
  * Sceglie `count` reliquie distinte, con la rarità estratta dal rng del
- * livello: le offerte cambiano a ogni tentativo.
+ * livello: le offerte cambiano a ogni tentativo. `exclude` è una lista di id
+ * da lasciare fuori.
  */
 export function rollChoices(rng, count = 1, exclude = []) {
   const choices = [];
+  const excluded = new Set(exclude);
 
   for (let i = 0; i < count; i += 1) {
     const rarity = rollRarity(rng);
     const sameRarity = RELICS.filter(
-      (relic) => relic.rarity === rarity && !choices.includes(relic) && !exclude.includes(relic)
+      (relic) => relic.rarity === rarity && !choices.includes(relic) && !excluded.has(relic.id)
     );
     const fallback = RELICS.filter(
-      (relic) => !choices.includes(relic) && !exclude.includes(relic)
+      (relic) => !choices.includes(relic) && !excluded.has(relic.id)
     );
     const pool = sameRarity.length > 0 ? sameRarity : fallback;
 

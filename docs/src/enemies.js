@@ -102,6 +102,9 @@ export class Enemy {
       z,
       radius: 0.62,
       active: true,
+      // Solo i nemici si attraversano con Perforanti e cadono con Schegge:
+      // barili e boss fermano sempre il colpo.
+      enemy: true,
       hit: () => this.kill(),
     };
   }

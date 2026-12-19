@@ -99,6 +99,40 @@ export function firePower(stats) {
 }
 
 /**
+ * Nemici che un proiettile può abbattere in un'orda, al massimo teorico: uno
+ * diretto, più `pierce` nemici attraversati; ogni nemico colpito direttamente
+ * fa cadere fino a `splash` nemici vicini. È la regola di Perforanti e Schegge
+ * (vedi `projectiles.js`): barili e boss restano a un colpo.
+ */
+export function hordeKillsPerShot(stats = {}) {
+  const pierce = Math.max(0, stats.pierce ?? 0);
+  const splash = Math.max(0, stats.splash ?? 0);
+  return (1 + pierce) * (1 + splash);
+}
+
+/**
+ * Quota di un'orda che la capacità di fuoco non riesce a fermare (0..1):
+ * zero se `capacity` copre tutti i `count` nemici, sale verso 1 se l'orda
+ * arriva alla folla.
+ */
+export function hordeShortfall(capacity, count) {
+  if (!(count > 0)) return 0;
+  return clamp(1 - capacity / count, 0, 1);
+}
+
+/**
+ * Valore dichiarato per la scelta di una reliquia negli strumenti: DPS ×
+ * beneficio di Perforanti/Schegge pesato su `hordeWeight` (0..1). Il peso è
+ * quanto le orde rischiano davvero di far perdere soldati: con orde già fermate
+ * vale 0 e le due reliquie non battono il danno; con orde in difficoltà sale
+ * verso 1 e vale la capacità piena (`hordeKillsPerShot`).
+ */
+export function combatPower(stats, hordeWeight = 0) {
+  const kills = hordeKillsPerShot(stats);
+  return firePower(stats) * (1 + (kills - 1) * clamp(hordeWeight, 0, 1));
+}
+
+/**
  * Potenza con cui si tarano gli HP del boss all'ingaggio: quella corrente della
  * run (reliquie del livello comprese), tranne al livello 1, che resta sulla
  * potenza di inizio livello e quindi sui valori di sempre.

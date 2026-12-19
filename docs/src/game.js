@@ -25,7 +25,14 @@ import {
   writeRun,
 } from './storage.js';
 import { crowdOutcome, formatAmount, formatSlow, panelOutcome } from './panels.js';
-import { RARITIES, RELICS, applyRelic, createRunStats, rollChoices } from './relics.js';
+import {
+  LEVEL_ONE_EXCLUDE,
+  RARITIES,
+  RELICS,
+  applyRelic,
+  createRunStats,
+  rollChoices,
+} from './relics.js';
 import {
   carriedCrowd,
   fireDamage,
@@ -246,6 +253,11 @@ export class Game {
         limit
       );
     }
+
+    // Regole delle reliquie: i proiettili sparati in questo frame le leggono
+    // allo sparo (vedi BulletPool.spawn).
+    this.bullets.pierce = this.run.pierce;
+    this.bullets.splash = this.run.splash;
 
     // Avanzamento automatico fino all'arena del boss. La velocità del livello
     // viene moltiplicata dalle reliquie raccolte nella run e dalla penalità
@@ -491,8 +503,10 @@ export class Game {
     }
 
     // Barile tesoro: rilascia una reliquia casuale invece del solito bonus.
+    // Al livello 1 restano fuori Perforanti e Schegge, come nei santuari.
     if (bonus.kind === 'relic') {
-      const [relic] = rollChoices(this.level.rng, 1);
+      const exclude = this.levelNumber === 1 ? LEVEL_ONE_EXCLUDE : [];
+      const [relic] = rollChoices(this.level.rng, 1, exclude);
       this.acquireRelic(relic, { x, z });
       return;
     }

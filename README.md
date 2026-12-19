@@ -48,7 +48,11 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
   loro (danno, cadenza, velocità, reclute, scudi) con rendimenti decrescenti: la prima copia
   di una reliquia vale l'effetto pieno del catalogo, le successive una quota via via minore
   (`stackDecay` in `docs/src/config.js`), così accumulare la stessa reliquia non fa esplodere
-  il danno rispetto agli HP. Qualche barile "tesoro" ne lascia una.
+  il danno rispetto agli HP. Due reliquie cambiano una regola del combattimento: «Proiettili
+  perforanti» lascia attraversare un nemico in più a ogni proiettile, «Schegge» fa cadere un
+  altro nemico vicino a ogni nemico colpito (entro `splashRadius`). Valgono solo contro le
+  orde: barili e boss fermano sempre il colpo. Restano fuori dal livello 1 (santuari e barili
+  tesoro), che usa solo il catalogo di prima. Qualche barile "tesoro" ne lascia una.
   La folla non si azzera a ogni livello: si riparte con il 20% (`carryOverFraction`) di quella
   con cui si è finito il precedente, più un soldato per ogni reliquia raccolta, copie comprese
   (fino a 30: `carryOverRelicMax`), mai sotto il singolo soldato: la
@@ -145,8 +149,10 @@ bun tools/relic-curve.js --decay=0.9
 
 Usa `relics.js`, `balance.js` e `config.js` veri e i santuari generati da `level.js`,
 quindi le offerte sono esattamente quelle della partita (nessun rng separato). A ogni
-santuario prende la reliquia con il guadagno di DPS maggiore e stampa, per livello, DPS
-accumulato, crescita del livello e HP del boss. La simulazione è deterministica; senza
+santuario prende la reliquia con il valore maggiore (DPS × beneficio delle orde, pesato
+sul bisogno reale del livello: se le orde sono già sotto controllo, Perforanti e Schegge
+non battono il danno) e stampa, per livello, DPS accumulato, nemici per colpo contro le
+orde, crescita del livello e HP del boss. La simulazione è deterministica; senza
 `--decay`/`--floor` legge i valori dal config.
 
 ### Simulare orde e schivate
@@ -159,7 +165,8 @@ bun tools/balance-sim.js --riskCrowd=30 --riskSlow=0.25 --riskRelic=10
 bun tools/balance-sim.js --hp=0.8 --crowd=0.6
 ```
 
-Stessa base di `relic-curve.js` (layout, santuari e offerte veri), ma simula la folla che
+Stessa base di `relic-curve.js` (layout, santuari e offerte veri, scelta delle reliquie
+per DPS × beneficio delle orde pesato sul bisogno reale del livello), ma simula la folla che
 arriva davvero al boss: pannelli letti con una certa abilità, barili abbattuti prima del
 contatto, orde affrontate a fuoco automatico, attacchi del boss schivati in una certa
 quota e punto debole compreso (dopo ogni slam il core resta esposto per

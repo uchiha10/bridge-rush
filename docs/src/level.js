@@ -11,7 +11,7 @@ import { PanelPair, panelFlat } from './panels.js';
 import { Barrel } from './barrels.js';
 import { Collapse } from './collapse.js';
 import { Shrine } from './shrine.js';
-import { rollChoices } from './relics.js';
+import { LEVEL_ONE_EXCLUDE, rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { Boss } from './boss.js';
 import {
@@ -375,7 +375,8 @@ export class Level {
   }
 
   addShrine(z) {
-    const relics = rollChoices(this.rng, CONFIG.shrines.choices);
+    const exclude = this.number === 1 ? LEVEL_ONE_EXCLUDE : [];
+    const relics = rollChoices(this.rng, CONFIG.shrines.choices, exclude);
     // Nessuna reliquia disponibile: un santuario senza piedistalli non avrebbe
     // senso (e `consume` non avrebbe nulla da dare).
     if (relics.length === 0) return null;

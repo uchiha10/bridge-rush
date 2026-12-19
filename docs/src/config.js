@@ -138,6 +138,10 @@ export const CONFIG = {
     bulletDamage: 1,
     extraSoldiersPerDamage: 24, // oltre i visibili: +1 danno ogni 24 soldati
     bulletSpread: 0.35, // dispersione orizzontale dei proiettili
+    // Raggio entro cui una Scheggia colpisce un altro nemico vicino a quello
+    // appena colpito (reliquia «Schegge»). Perforanti non ha un raggio: passa
+    // al nemico successivo lungo la traiettoria.
+    splashRadius: 2.2,
     // Dimensione fissa del pool di proiettili. A cadenza piena i colpi sono più
     // dei posti: `projectiles.js` ricicla prima quelli che non hanno un
     // bersaglio davanti, così la gittata utile resta quella di `bulletLife`

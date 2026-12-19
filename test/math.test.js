@@ -15,8 +15,12 @@ import {
   bossHp,
   bossHpForLevel,
   carriedCrowd,
+  combatPower,
   crowdDps,
   fireDamage,
+  firePower,
+  hordeKillsPerShot,
+  hordeShortfall,
   referenceCrowd,
   relicStartBonus,
   shotsPerSecond,
@@ -31,7 +35,7 @@ import {
   panelTone,
   typicalCrowdAtPanel,
 } from '../docs/src/panels.js';
-import { RELICS, rollChoices, stackWeight } from '../docs/src/relics.js';
+import { RELICS, applyRelic, createRunStats, rollChoices, stackWeight } from '../docs/src/relics.js';
 import { formatCompact, formatHpPercent, mulberry32 } from '../docs/src/utils.js';
 
 describe('formatCompact', () => {
@@ -367,6 +371,106 @@ describe('stackWeight', () => {
   });
 });
 
+describe('reliquie che cambiano le regole', () => {
+  const pierce = RELICS.find((relic) => relic.id === 'pierce');
+  const splash = RELICS.find((relic) => relic.id === 'splash');
+
+  test('Perforanti e Schegge esistono, con testi per HUD e santuario', () => {
+    expect(pierce).toBeDefined();
+    expect(splash).toBeDefined();
+    expect(pierce.rarity).toBe('rare');
+    expect(splash.rarity).toBe('rare');
+    for (const relic of [pierce, splash]) {
+      expect(relic.name).toBeString();
+      expect(relic.chip).toBeString();
+      expect(relic.short).toBeString();
+      expect(relic.shortEffect).toBeString();
+      expect(relic.effect).toBeString();
+    }
+  });
+
+  test('ogni copia aggiunge un nemico trafitto o una scheggia', () => {
+    const run = createRunStats();
+    expect(run.pierce).toBe(0);
+    expect(run.splash).toBe(0);
+
+    applyRelic(run, pierce);
+    applyRelic(run, splash);
+    expect(run.pierce).toBe(1);
+    expect(run.splash).toBe(1);
+
+    // Sono bonus piatti: anche la seconda copia vale intera.
+    applyRelic(run, pierce);
+    applyRelic(run, splash);
+    expect(run.pierce).toBe(2);
+    expect(run.splash).toBe(2);
+  });
+});
+
+describe('hordeKillsPerShot e combatPower', () => {
+  const valueOf = (relic, need) => {
+    const run = createRunStats();
+    applyRelic(run, relic);
+    return combatPower(run, need);
+  };
+
+  test('senza reliquie un colpo uccide un nemico', () => {
+    expect(hordeKillsPerShot()).toBe(1);
+    expect(hordeKillsPerShot(createRunStats())).toBe(1);
+  });
+
+  test('Perforanti e Schegge si moltiplicano come nel gioco', () => {
+    expect(hordeKillsPerShot({ pierce: 1 })).toBe(2);
+    expect(hordeKillsPerShot({ splash: 1 })).toBe(2);
+    expect(hordeKillsPerShot({ pierce: 1, splash: 1 })).toBe(4);
+    expect(hordeKillsPerShot({ pierce: 2, splash: 1 })).toBe(6);
+    // Valore atteso con quote frazionarie (pannelli a rischio).
+    expect(hordeKillsPerShot({ pierce: 0.5, splash: 0.5 })).toBeCloseTo(2.25, 10);
+  });
+
+  test('combatPower conta le orde solo quanto sono un bisogno reale', () => {
+    const base = createRunStats();
+    const pierce = RELICS.find((relic) => relic.id === 'pierce');
+    const run = createRunStats();
+    applyRelic(run, pierce);
+
+    // Orde già fermate: Perforanti non aggiunge valore alla scelta.
+    expect(combatPower(run, 0)).toBeCloseTo(firePower(run), 10);
+    expect(combatPower(run, 0)).toBeCloseTo(combatPower(base, 0), 10);
+    // Orde in difficoltà: vale la capacità piena.
+    expect(combatPower(run, 1)).toBeCloseTo(2 * firePower(run), 10);
+    expect(combatPower(run, 0.5)).toBeCloseTo(1.5 * firePower(run), 10);
+    expect(combatPower(run, 0)).toBeLessThan(combatPower(run, 1));
+  });
+
+  test('con orde già fermate Perforanti e Schegge non hanno valore', () => {
+    const heavy = RELICS.find((relic) => relic.id === 'heavy');
+    const pierce = RELICS.find((relic) => relic.id === 'pierce');
+    const splash = RELICS.find((relic) => relic.id === 'splash');
+    const need = hordeShortfall(40, 4); // 40 colpi contro 4 nemici
+    const base = combatPower(createRunStats(), need);
+
+    expect(need).toBe(0);
+    expect(valueOf(pierce, need)).toBeCloseTo(base, 10);
+    expect(valueOf(splash, need)).toBeCloseTo(base, 10);
+    expect(valueOf(heavy, need)).toBeGreaterThan(base);
+  });
+
+  test('quando le orde rischiano di far perdere soldati Perforanti e Schegge hanno valore', () => {
+    const heavy = RELICS.find((relic) => relic.id === 'heavy');
+    const pierce = RELICS.find((relic) => relic.id === 'pierce');
+    const splash = RELICS.find((relic) => relic.id === 'splash');
+    const need = hordeShortfall(2, 10); // 2 colpi contro 10 nemici: l'80% arriva
+    const base = combatPower(createRunStats(), need);
+
+    expect(need).toBeCloseTo(0.8, 10);
+    for (const relic of [pierce, splash]) {
+      expect(valueOf(relic, need)).toBeGreaterThan(base);
+      expect(valueOf(relic, need)).toBeGreaterThan(valueOf(heavy, need));
+    }
+  });
+});
+
 describe('rollChoices', () => {
   test('tre scelte distinte, tutte reliquie vere', () => {
     const choices = rollChoices(mulberry32(7), 3);
@@ -395,12 +499,12 @@ describe('rollChoices', () => {
   });
 
   test('con quasi tutte le reliquie escluse non esce nulla di rotto', () => {
-    const exclude = RELICS.slice(0, RELICS.length - 2);
+    const exclude = RELICS.slice(0, RELICS.length - 2).map((relic) => relic.id);
     const choices = rollChoices(mulberry32(3), 3, exclude);
 
     expect(choices.every(Boolean)).toBe(true);
     expect(choices.length).toBeLessThanOrEqual(2);
-    for (const relic of choices) expect(exclude).not.toContain(relic);
+    for (const relic of choices) expect(exclude).not.toContain(relic.id);
   });
 });
 

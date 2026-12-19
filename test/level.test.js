@@ -10,7 +10,7 @@ import { Level } from '../docs/src/level.js';
 import { Game } from '../docs/src/game.js';
 import { CONFIG } from '../docs/src/config.js';
 import { bossHp, bossHpForLevel } from '../docs/src/balance.js';
-import { RELICS } from '../docs/src/relics.js';
+import { LEVEL_ONE_EXCLUDE, RELICS } from '../docs/src/relics.js';
 import { mulberry32 } from '../docs/src/utils.js';
 
 function makeLevel(number, power) {
@@ -175,6 +175,43 @@ describe('Level: pannelli a rischio', () => {
   });
 });
 
+describe('Livello 1: Perforanti e Schegge restano fuori', () => {
+  const originalRandom = Math.random;
+  const withSeed = (seed, fn) => {
+    Math.random = mulberry32(seed);
+    try {
+      return fn();
+    } finally {
+      Math.random = originalRandom;
+    }
+  };
+
+  test('i santuari del livello 1 non offrono le due reliquie', () => {
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const level = withSeed(seed, () => makeLevel(1, 1));
+      for (const shrine of level.shrines) {
+        for (const relic of shrine.relics) {
+          expect(LEVEL_ONE_EXCLUDE).not.toContain(relic.id);
+        }
+      }
+      level.dispose();
+    }
+
+    // Caso forzato: rarità rara e ultimo elemento del gruppo. Senza
+    // l'esclusione uscirebbero proprio Schegge e Perforanti.
+    const level = withSeed(1, () => makeLevel(1, 1));
+    const values = [0.65, 0.99, 0.65, 0.99, 0.65, 0.99];
+    level.rng = () => (values.length ? values.shift() : 0.5);
+    const shrine = level.addShrine(200);
+
+    expect(shrine.relics).toHaveLength(CONFIG.shrines.choices);
+    for (const relic of shrine.relics) {
+      expect(LEVEL_ONE_EXCLUDE).not.toContain(relic.id);
+    }
+    level.dispose();
+  });
+});
+
 describe('Game: effetti dei pannelli a rischio', () => {
   const canvas = document.createElement('canvas');
   const ui = new Proxy({}, { get: () => () => {} });
@@ -234,5 +271,45 @@ describe('Game: effetti dei pannelli a rischio', () => {
     expect(game.crowd.count).toBe(100 - Math.round(100 * relicPercent / 100));
     expect(game.relics).toContain(relic);
     expect(game.run.damageMul).toBeGreaterThan(1);
+  });
+});
+
+describe('Game: reliquie che cambiano le regole', () => {
+  const canvas = document.createElement('canvas');
+  const ui = new Proxy({}, { get: () => () => {} });
+  const newGame = () => {
+    const game = new Game({ canvas, ui, headless: true });
+    game.start();
+    return game;
+  };
+
+  test('Perforanti e Schegge arrivano dalla run ai proiettili', () => {
+    const game = newGame();
+    expect(game.run.pierce).toBe(0);
+    expect(game.run.splash).toBe(0);
+    expect(game.bullets.pierce).toBe(0);
+    expect(game.bullets.splash).toBe(0);
+
+    game.acquireRelic(RELICS.find((relic) => relic.id === 'pierce'));
+    game.acquireRelic(RELICS.find((relic) => relic.id === 'splash'));
+    game.update(0.016);
+
+    expect(game.run.pierce).toBe(1);
+    expect(game.run.splash).toBe(1);
+    expect(game.bullets.pierce).toBe(1);
+    expect(game.bullets.splash).toBe(1);
+  });
+
+  test('il barile tesoro del livello 1 non dà Perforanti o Schegge', () => {
+    const game = newGame();
+    // Rarità rara e ultimo elemento del gruppo: senza l'esclusione uscirebbe
+    // Schegge, l'ultima rara del catalogo.
+    const values = [0.65, 0.99];
+    game.level.rng = () => (values.length ? values.shift() : 0.5);
+
+    game.grantBonus({ kind: 'relic' }, { x: 0, z: 0 });
+
+    expect(game.relics).toHaveLength(1);
+    expect(LEVEL_ONE_EXCLUDE).not.toContain(game.relics[0].id);
   });
 });

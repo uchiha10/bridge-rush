@@ -20,6 +20,12 @@ export class BulletPool {
     this.config = config;
     // Danno corrente: il Game lo aggiorna in base alla potenza della folla.
     this.damage = config.bulletDamage;
+    // Regole delle reliquie: quanti nemici in più attraversa ogni proiettile
+    // (Perforanti) e quanti nemici vicini cadono per ogni nemico colpito
+    // direttamente (Schegge). Ogni proiettile ne prende una copia allo sparo:
+    // cambiare reliquia non modifica i colpi già in volo.
+    this.pierce = 0;
+    this.splash = 0;
 
     // Proiettile: capsula corta allineata all'asse Z (direzione di tiro).
     // Pochi segmenti: a questa dimensione sullo schermo la sagoma non cambia,
@@ -49,7 +55,16 @@ export class BulletPool {
     this._matrix = new THREE.Matrix4();
     this._position = new THREE.Vector3();
     for (let i = 0; i < config.poolSize; i += 1) {
-      this.items.push({ active: false, aimed: false, life: 0, x: 0, y: 0, z: 0 });
+      this.items.push({
+        active: false,
+        aimed: false,
+        life: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        pierce: 0,
+        splash: 0,
+      });
     }
 
     this.cursor = 0;
@@ -102,6 +117,27 @@ export class BulletPool {
     item.x = x;
     item.y = y;
     item.z = z;
+    item.pierce = this.pierce;
+    item.splash = this.splash;
+  }
+
+  /** Nemico attivo più vicino a `origin`, entro il raggio delle Schegge. */
+  nearestEnemy(targets, origin) {
+    const radius = this.config.splashRadius ?? 0;
+    let best = null;
+    let bestDistance = radius;
+
+    for (const target of targets) {
+      if (!target.active || !target.enemy) continue;
+      const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
+      if (distance > radius) continue;
+      if (!best || distance < bestDistance) {
+        best = target;
+        bestDistance = distance;
+      }
+    }
+
+    return best;
   }
 
   /**
@@ -177,6 +213,26 @@ export class BulletPool {
           if (Math.abs(target.x - item.x) > target.radius + 0.18) continue;
 
           target.hit(this.damage);
+
+          // Schegge: ogni nemico colpito direttamente fa cadere fino a
+          // `item.splash` nemici attivi vicini. Le cariche non si esauriscono
+          // sul primo nemico: valgono per ogni nemico raggiunto, anche quando
+          // Perforanti fa continuare il proiettile.
+          let waves = target.enemy ? item.splash : 0;
+          while (waves > 0) {
+            const nearby = this.nearestEnemy(targets, target);
+            if (!nearby) break;
+            nearby.hit(this.damage);
+            waves -= 1;
+          }
+
+          // Perforanti: il proiettile continua dopo il nemico, una carica per
+          // ogni nemico in più. Barili e boss fermano sempre il colpo.
+          if (target.enemy && item.pierce > 0) {
+            item.pierce -= 1;
+            continue;
+          }
+
           consumed = true;
           break;
         }
