@@ -122,13 +122,13 @@ export class BulletPool {
   }
 
   /** Nemico attivo più vicino a `origin`, entro il raggio delle Schegge. */
-  nearestEnemy(targets, origin) {
+  nearestEnemy(targets, origin, exclude = null) {
     const radius = this.config.splashRadius ?? 0;
     let best = null;
     let bestDistance = radius;
 
     for (const target of targets) {
-      if (!target.active || !target.enemy) continue;
+      if (target === exclude || !target.active || !target.enemy) continue;
       const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
       if (distance > radius) continue;
       if (!best || distance < bestDistance) {
@@ -220,7 +220,7 @@ export class BulletPool {
           // Perforanti fa continuare il proiettile.
           let waves = target.enemy ? item.splash : 0;
           while (waves > 0) {
-            const nearby = this.nearestEnemy(targets, target);
+            const nearby = this.nearestEnemy(targets, target, target);
             if (!nearby) break;
             nearby.hit(this.damage);
             waves -= 1;

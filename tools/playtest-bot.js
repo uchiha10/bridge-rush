@@ -10,7 +10,8 @@
  *
  * Il bot è dichiarato, non bravo: sceglie il lato migliore del pannello (con
  * `--crash` quello più lontano dalle linee di tiro dei barili), schiva le
- * corsie dello slam e quelle che crollano, e passa al centro dei santuari.
+ * corsie dello slam e quelle che crollano, passa al centro dei santuari e si
+ * sposta sulla colonna del Corridore quando è vicino, perché è la priorità.
  * `--crash` lo fa puntare al barile più vicino solo negli ultimi metri: prima
  * resta fuori dalla linea di tiro (su tutto il raggio dei proiettili),
  * altrimenti il fuoco lo abbatte prima del contatto. `Math.random` è quello
@@ -76,6 +77,8 @@ const LANE_X = { left: -3.66, center: 0, right: 3.66 };
 const LANES = Object.values(LANE_X);
 // Metri in più (oltre al contatto) entro cui `--crash` punta il barile.
 const CRASH_SWERVE = 2;
+// Il Corridore diventa la priorità quando è davanti entro questa distanza.
+const RUNNER_PRIORITY = 30;
 
 /** Il barile più vicino fra quelli indicati. */
 const nearest = (barrels) => barrels.reduce((a, b) => (b.z < a.z ? b : a));
@@ -87,6 +90,20 @@ function collapseBlocks(x, collapsing, untilZ) {
       Math.abs(x - c.laneX) <= CONFIG.boss.laneWidth / 2 &&
       c.z - c.length / 2 <= untilZ
   );
+}
+
+/** Il corridore vivo più vicino davanti alla folla, entro la priorità. */
+function runnerAhead(z) {
+  let best = null;
+  for (const horde of game.level.hordes) {
+    for (const enemy of horde.enemies) {
+      if (!enemy.alive || !enemy.runner) continue;
+      const ahead = enemy.z - z;
+      if (ahead <= 0 || ahead > RUNNER_PRIORITY) continue;
+      if (!best || ahead < best.ahead) best = { enemy, ahead };
+    }
+  }
+  return best?.enemy ?? null;
 }
 
 /** Da che parte del ponte va la folla in questo frame. */
@@ -111,6 +128,12 @@ function steer() {
   const ahead = game.level.barrels.filter(
     (b) => b.alive && b.z - z > 0.5 && b.z - z < range
   );
+
+  // Corridore vicino: si va sulla sua colonna per abbatterlo subito, anche
+  // con `--crash`. Se non lo si ferma arriva alla folla e porta via più di un
+  // soldato, e il bot dei barili non deve morire per questo.
+  const runner = runnerAhead(z);
+  if (runner) return runner.x;
 
   if (crash) {
     // Con `--crash` si punta al barile più vicino solo quando è vicino al

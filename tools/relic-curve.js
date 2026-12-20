@@ -39,10 +39,12 @@ import {
   bossHp,
   combatPower,
   firePower,
+  hordeCapacity,
+  hordeContactTime,
+  runnerContactTime,
   hordeKillsPerShot,
   hordeShortfall,
   referenceCrowd,
-  shotsPerSecond,
 } from '../docs/src/balance.js';
 import { Level } from '../docs/src/level.js';
 import { formatCompact, mulberry32 } from '../docs/src/utils.js';
@@ -77,7 +79,13 @@ for (let level = 1; level <= levels; level += 1) {
   Math.random = mulberry32(1337 + level * 977);
   const built = new Level({ scene, effects, number: level });
   offers.push(built.shrines.map((shrine) => shrine.choices.map((choice) => choice.relic)));
-  hordesByLevel.push(built.hordes.map((horde) => ({ z: horde.z, count: horde.enemies.length })));
+  hordesByLevel.push(
+    built.hordes.map((horde) => ({
+      z: horde.z,
+      count: horde.enemies.length,
+      runners: horde.runnerCount,
+    }))
+  );
   built.dispose();
 }
 
@@ -95,20 +103,22 @@ function hordeNeed(level, stats) {
     CONFIG.movement.maxSpeed,
     CONFIG.movement.baseSpeed + (level - 1) * CONFIG.movement.speedPerLevel
   );
-  const contact = Math.max(
-    0,
-    (CONFIG.enemies.activationDistance - 3) /
-      (baseSpeed * stats.speedMul + CONFIG.enemies.speed)
-  );
+  const levelSpeed = baseSpeed * stats.speedMul;
+  const contact = hordeContactTime(levelSpeed, CONFIG.enemies.speed);
+  const runnerContact = runnerContactTime(levelSpeed);
   let enemies = 0;
   let shortfall = 0;
 
   for (const horde of hordes) {
     const crowd = referenceCrowd(horde.z / CONFIG.bridge.length);
-    const capacity =
-      shotsPerSecond(crowd, stats.fireRateMul) * contact * hordeKillsPerShot(stats);
+    const runners = Math.min(horde.count, Math.max(0, horde.runners ?? 0));
+    const grunts = horde.count - runners;
+    const capacity = hordeCapacity(crowd, stats, contact);
+    const runnerCapacity = hordeCapacity(crowd, stats, runnerContact, CONFIG.enemies.runnerHits);
     enemies += horde.count;
-    shortfall += hordeShortfall(capacity, horde.count) * horde.count;
+    shortfall +=
+      hordeShortfall(capacity, grunts) * grunts +
+      hordeShortfall(runnerCapacity, runners) * runners;
   }
 
   return enemies > 0 ? shortfall / enemies : 0;

@@ -30,14 +30,19 @@
  *    quanto;
  *  - la folla di arrivo dipende quindi da pannelli e trascinamento, non dai
  *    pericoli: è la conclusione della simulazione, non un'ipotesi;
- *    un nemico che arriva tocca toglie 1 soldato;
- *  - le orde non hanno un asse: i nemici hanno 1 HP, quindi si calcola la
- *    capacità di fuoco nel tempo di avvicinamento. Perforanti e Schegge
+ *    un nemico normale che arriva tocca toglie 1 soldato; il Corridore, più
+ *    veloce, ne toglie `runnerLoss` (3);
+ *  - le orde non hanno un asse: i nemici normali hanno 1 HP, il Corridore ne
+ *    chiede `runnerHits`, quindi si calcola la capacità di fuoco nel tempo di
+ *    avvicinamento (`hordeContactTime` / `hordeCapacity`). Perforanti e Schegge
  *    moltiplicano i nemici abbattuti per colpo (`hordeKillsPerShot`), come nel
- *    gioco; l'esito resta calcolato (i superstiti tolgono 1 soldato) e la
- *    simulazione stampa il margine minimo, così lo "0" è un dato. Nella
- *    scelta delle reliquie il loro valore conta solo per la quota di orde che
- *    rischia davvero di non essere fermata (`hordeNeed`);
+ *    gioco; l'esito resta calcolato e la simulazione stampa il margine minimo,
+ *    così lo "0" è un dato. Il Corridore chiude più in fretta (`runnerSpeed`),
+ *    chiede `runnerHits` colpi e arriva di lato (`runnerFromSide`): il
+ *    modello gli conta solo la quota `runnerSideExposure` del tempo di
+ *    avvicinamento (`runnerContactTime`). Nella scelta delle reliquie il loro
+ *    valore conta solo per la quota di orde che rischia davvero di non essere
+ *    fermata (`hordeNeed`);
  *  - durante lo scontro `bossDodge` è la frazione di attacchi schivati: ogni
  *    colpo toglie `damageFraction` della folla, quindi il DPS cala mentre il
  *    boss è ancora in piedi.
@@ -75,9 +80,10 @@ import {
   crowdDps,
   fireDamage,
   firePower,
-  hordeKillsPerShot,
+  hordeCapacity,
+  hordeContactTime,
   hordeShortfall,
-  shotsPerSecond,
+  runnerContactTime,
   trampleFraction,
   trampleLoss,
   volleyInterval,
@@ -177,7 +183,12 @@ function buildLayout(level, power) {
   }
 
   for (const horde of built.hordes) {
-    events.push({ kind: 'horde', z: horde.z, count: horde.enemies.length });
+    events.push({
+      kind: 'horde',
+      z: horde.z,
+      count: horde.enemies.length,
+      runners: horde.runnerCount,
+    });
   }
 
   for (const [index, shrine] of built.shrines.entries()) {
@@ -208,19 +219,21 @@ const clampCrowd = (value) =>
  * danno; se qualcuna arriva alla folla sale verso 1.
  */
 function hordeNeed(events, crowd, runStats, speed) {
-  const contact = Math.max(
-    0,
-    (CONFIG.enemies.activationDistance - 3) / (speed + CONFIG.enemies.speed)
-  );
-  const capacity =
-    shotsPerSecond(crowd, runStats.fireRateMul) * contact * hordeKillsPerShot(runStats);
+  const contact = hordeContactTime(speed, CONFIG.enemies.speed);
+  const runnerContact = runnerContactTime(speed);
+  const capacity = hordeCapacity(crowd, runStats, contact);
+  const runnerCapacity = hordeCapacity(crowd, runStats, runnerContact, CONFIG.enemies.runnerHits);
   let enemies = 0;
   let shortfall = 0;
 
   for (const event of events) {
     if (event.kind !== 'horde' || event.count <= 0) continue;
+    const runners = Math.min(event.count, Math.max(0, event.runners ?? 0));
+    const grunts = event.count - runners;
     enemies += event.count;
-    shortfall += hordeShortfall(capacity, event.count) * event.count;
+    shortfall +=
+      hordeShortfall(capacity, grunts) * grunts +
+      hordeShortfall(runnerCapacity, runners) * runners;
   }
 
   return enemies > 0 ? shortfall / enemies : 0;
@@ -605,19 +618,24 @@ for (let level = 1; level <= levels; level += 1) {
       }
 
       // Orda: capacità di fuoco nel tempo di avvicinamento dall'attivazione.
-      // I nemici hanno 1 HP e ogni proiettile ne abbatte fino a
-      // `hordeKillsPerShot` (Perforanti e Schegge compresi), quindi i superstiti
-      // sono quelli che la folla non fa in tempo a colpire.
-      const contact = Math.max(
-        0,
-        (CONFIG.enemies.activationDistance - 3) / (speed + CONFIG.enemies.speed)
-      );
-      const capacity =
-        shotsPerSecond(crowd, local.fireRateMul) * contact * hordeKillsPerShot(local);
-      hordeMargin = Math.min(hordeMargin, capacity / event.count);
-      const survivors = Math.max(0, event.count - capacity);
-      crowd = Math.max(1, crowd - survivors);
-      losses.horde += survivors;
+      // I nemici normali hanno 1 HP, i corridori `runnerHits`, e ogni proiettile
+      // abbatte fino a `hordeKillsPerShot` nemici (Perforanti e Schegge
+      // compresi), quindi i superstiti sono quelli che la folla non fa in tempo
+      // a colpire. I corridori hanno una finestra più corta (`runnerSpeed`) e,
+      // se arrivano, tolgono più soldati (`runnerLoss`).
+      const runners = Math.min(event.count, Math.max(0, event.runners ?? 0));
+      const grunts = event.count - runners;
+      const contact = hordeContactTime(speed, CONFIG.enemies.speed);
+      const runnerContact = runnerContactTime(speed);
+      const gruntCapacity = hordeCapacity(crowd, local, contact);
+      const runnerCapacity = hordeCapacity(crowd, local, runnerContact, CONFIG.enemies.runnerHits);
+      const gruntSurvivors = Math.max(0, grunts - gruntCapacity);
+      const runnerSurvivors = Math.max(0, runners - runnerCapacity);
+      if (grunts > 0) hordeMargin = Math.min(hordeMargin, gruntCapacity / grunts);
+      if (runners > 0) hordeMargin = Math.min(hordeMargin, runnerCapacity / runners);
+      const lost = gruntSurvivors + runnerSurvivors * CONFIG.enemies.runnerLoss;
+      crowd = Math.max(1, crowd - lost);
+      losses.horde += lost;
     }
 
     const engageCrowd = crowd;

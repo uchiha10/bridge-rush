@@ -19,9 +19,12 @@ import {
   crowdDps,
   fireDamage,
   firePower,
+  hordeCapacity,
+  hordeContactTime,
   hordeKillsPerShot,
   hordeShortfall,
   referenceCrowd,
+  runnerContactTime,
   relicStartBonus,
   shotsPerSecond,
   trampleFraction,
@@ -426,6 +429,26 @@ describe('hordeKillsPerShot e combatPower', () => {
     expect(hordeKillsPerShot({ pierce: 2, splash: 1 })).toBe(6);
     // Valore atteso con quote frazionarie (pannelli a rischio).
     expect(hordeKillsPerShot({ pierce: 0.5, splash: 0.5 })).toBeCloseTo(2.25, 10);
+  });
+
+  test('il Corridore ha meno tempo di fuoco e capacità più bassa', () => {
+    const stats = createRunStats();
+    const gruntTime = hordeContactTime(7.2, CONFIG.enemies.speed);
+    const runnerTime = hordeContactTime(7.2, CONFIG.enemies.runnerSpeed);
+
+    expect(runnerTime).toBeLessThan(gruntTime);
+    expect(hordeCapacity(40, stats, runnerTime)).toBeLessThan(
+      hordeCapacity(40, stats, gruntTime)
+    );
+    // Di lato il Corridore resta nella linea di fuoco solo per la quota dichiarata.
+    expect(runnerContactTime(7.2, false)).toBeCloseTo(runnerTime, 10);
+    const sideTime = runnerContactTime(7.2, true);
+    expect(sideTime).toBeCloseTo(runnerTime * CONFIG.enemies.runnerSideExposure, 10);
+    expect(sideTime).toBeLessThan(runnerTime);
+    expect(hordeCapacity(40, stats, runnerTime, CONFIG.enemies.runnerHits)).toBeCloseTo(
+      hordeCapacity(40, stats, runnerTime) / CONFIG.enemies.runnerHits,
+      10
+    );
   });
 
   test('combatPower conta le orde solo quanto sono un bisogno reale', () => {

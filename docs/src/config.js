@@ -389,6 +389,25 @@ export const CONFIG = {
     flankChance: 0.4,
     spreadX: 3.6,
     spreadZ: 1.6,
+    // Corridore: nemico che chiede una priorità. Dal livello 2 ogni orda ne
+    // schiera `runnerPerHorde` in testa (sostituendo un nemico normale, senza
+    // estrarre altri numeri casuali): è più veloce (`runnerSpeed`), chiede
+    // `runnerHits` colpi per cadere e se arriva alla folla porta via
+    // `runnerLoss` soldati invece di uno. Il livello 1 resta senza corridori,
+    // quindi il suo tracciato e le sue orde non cambiano.
+    runnerFromLevel: 2,
+    runnerPerHorde: 1,
+    runnerSpeed: 9.5,
+    runnerHits: 2, // colpi necessari per abbatterlo
+    // Arriva da fuori il bordo del ponte, come le orde laterali: il fuoco
+    // frontale non lo copre finché non entra nella linea di tiro.
+    runnerFromSide: true,
+    runnerSideMargin: 3.5, // metri oltre il bordo del ponte (a 4.0 il bot dei barili perde troppo)
+    runnerSideJitter: 2.4, // variazione casuale del punto di partenza
+    // Quota del tempo di avvicinamento in cui il Corridore laterale resta
+    // nella linea di fuoco: è solo del modello (balance-sim, relic-curve), non del gioco.
+    runnerSideExposure: 0.01,
+    runnerLoss: 3,
   },
 
   /* ------------------------------------------------------------------ */

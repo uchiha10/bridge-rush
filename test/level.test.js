@@ -175,6 +175,51 @@ describe('Level: pannelli a rischio', () => {
   });
 });
 
+describe('Corridore: solo dal livello 2', () => {
+  const originalRandom = Math.random;
+  const withSeed = (seed, fn) => {
+    Math.random = mulberry32(seed);
+    try {
+      return fn();
+    } finally {
+      Math.random = originalRandom;
+    }
+  };
+
+  test('il livello 1 non schiera corridori', () => {
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const level = withSeed(seed, () => makeLevel(1, 1));
+      for (const horde of level.hordes) {
+        expect(horde.runnerCount).toBe(0);
+        expect(horde.enemies.some((enemy) => enemy.runner)).toBe(false);
+      }
+      level.dispose();
+    }
+  });
+
+  test('dal livello 2 ogni orda ha il corridore in testa', () => {
+    for (const number of [2, 5]) {
+      const level = withSeed(1, () => makeLevel(number, 1));
+      expect(level.hordes.length).toBeGreaterThan(0);
+      const sides = [];
+      for (const horde of level.hordes) {
+        expect(horde.runnerCount).toBe(CONFIG.enemies.runnerPerHorde);
+        expect(horde.enemies.filter((enemy) => enemy.runner)).toHaveLength(
+          CONFIG.enemies.runnerPerHorde
+        );
+        const runner = horde.enemies[0];
+        expect(runner.runner).toBe(true);
+        // Il lato alterna da un'orda all'altra, fuori dal bordo del ponte.
+        expect(Math.abs(runner.x)).toBeGreaterThan(CONFIG.bridge.deckWidth / 2);
+        const side = Math.sign(runner.x);
+        if (sides.length > 0) expect(side).toBe(-sides[sides.length - 1]);
+        sides.push(side);
+      }
+      level.dispose();
+    }
+  });
+});
+
 describe('Livello 1: Perforanti e Schegge restano fuori', () => {
   const originalRandom = Math.random;
   const withSeed = (seed, fn) => {
@@ -271,6 +316,44 @@ describe('Game: effetti dei pannelli a rischio', () => {
     expect(game.crowd.count).toBe(100 - Math.round(100 * relicPercent / 100));
     expect(game.relics).toContain(relic);
     expect(game.run.damageMul).toBeGreaterThan(1);
+  });
+});
+
+describe('Game: il Corridore al contatto', () => {
+  const canvas = document.createElement('canvas');
+  const ui = new Proxy({}, { get: () => () => {} });
+
+  test('toglie runnerLoss soldati e li conta tra le perdite delle orde', () => {
+    const game = new Game({ canvas, ui, headless: true });
+    game.start();
+    game.startLevel(2, 20);
+    game.level.buildAll();
+
+    const horde = game.level.hordes[0];
+    const runner = horde.enemies.find((enemy) => enemy.runner);
+    expect(runner).toBeDefined();
+
+    // Isola il corridore: gli altri nemici e gli ostacoli non devono entrare.
+    for (const other of game.level.hordes) {
+      if (other === horde) continue;
+      for (const enemy of other.enemies) enemy.kill();
+    }
+    for (const barrel of game.level.barrels) barrel.destroy(false);
+    for (const shrine of game.level.shrines) shrine.active = false;
+    for (const enemy of horde.enemies) {
+      if (enemy !== runner) enemy.kill();
+    }
+    horde.activated = true;
+    runner.x = game.crowd.position.x;
+    runner.z = game.crowd.position.z + 1;
+    runner.target.x = runner.x;
+    runner.target.z = runner.z;
+
+    const before = game.crowd.count;
+    game.update(0.016);
+
+    expect(game.crowd.count).toBe(before - CONFIG.enemies.runnerLoss);
+    expect(game.losses.orda).toBe(CONFIG.enemies.runnerLoss);
   });
 });
 

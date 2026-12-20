@@ -111,6 +111,44 @@ export function hordeKillsPerShot(stats = {}) {
 }
 
 /**
+ * Secondi tra l'attivazione di un'orda e il contatto con la folla per un
+ * nemico che chiude a `enemySpeed`. La folla va a `levelSpeed`; il Corridore
+ * usa `runnerSpeed`, quindi ha meno tempo di fuoco degli altri nemici.
+ */
+export function hordeContactTime(levelSpeed, enemySpeed = CONFIG.enemies.speed) {
+  return Math.max(
+    0,
+    (CONFIG.enemies.activationDistance - 3) / Math.max(1e-6, levelSpeed + enemySpeed)
+  );
+}
+
+/**
+ * Secondi di fuoco utili contro il Corridore. Se arriva di lato, fuori dalla
+ * linea di fuoco frontale, il modello conta solo la quota
+ * `runnerSideExposure` del tempo di avvicinamento.
+ */
+export function runnerContactTime(
+  levelSpeed,
+  fromSide = CONFIG.enemies.runnerFromSide ?? false
+) {
+  const time = hordeContactTime(levelSpeed, CONFIG.enemies.runnerSpeed);
+  return fromSide ? time * CONFIG.enemies.runnerSideExposure : time;
+}
+
+/**
+ * Nemici di un gruppo che il fuoco può abbattere in `contact` secondi:
+ * colpi al secondo × tempo di contatto × nemici per colpo (Perforanti e
+ * Schegge compresi), diviso per i colpi necessari a ogni nemico (`hits`, 1
+ * per i nemici normali, `runnerHits` per il Corridore).
+ */
+export function hordeCapacity(count, stats, contact, hits = 1) {
+  return (
+    (shotsPerSecond(count, stats.fireRateMul) * contact * hordeKillsPerShot(stats)) /
+    Math.max(1, hits)
+  );
+}
+
+/**
  * Quota di un'orda che la capacità di fuoco non riesce a fermare (0..1):
  * zero se `capacity` copre tutti i `count` nemici, sale verso 1 se l'orda
  * arriva alla folla.

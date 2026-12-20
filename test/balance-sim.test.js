@@ -176,20 +176,23 @@ describe('balance-sim: tabelle', () => {
     expect(out).toMatch(/Scontri persi: attento 0\/14 · distratto \d+\/14/);
   });
 
-  test('barili e orde: margine senza segno e capacità di fuoco ≥ 1', () => {
+  test('barili e orde: margine senza segno e capacità di fuoco positiva', () => {
     // Da quando i barili corazzati si aprono solo da vicino il margine può
     // arrivare a zero (contatto). Quello che non deve succedere è un numero
     // negativo stampato (il test qui sopra lo vieta) o un margine che non
     // corrisponde a un ritardo dichiarato.
     const barrels = out.match(/margine minimo (\d+(?:\.\d+)?) s/);
     const delay = out.match(/ritardo massimo (\d+(?:\.\d+)?) s/);
-    const hordes = out.match(/capacità minima (\d+(?:\.\d+)?)× l'orda/);
+    const hordes = out.match(/Orde: (\d+(?:\.\d+)?) soldati persi in \d+ livelli \(attento\) · capacità minima (\d+(?:\.\d+)?)× l'orda/);
 
     expect(barrels).not.toBeNull();
     expect(hordes).not.toBeNull();
     expect(Number(barrels[1])).toBeGreaterThanOrEqual(0);
     if (delay) expect(Number(delay[1])).toBeGreaterThan(0);
-    expect(Number(hordes[1])).toBeGreaterThanOrEqual(1);
+    // Il Corridore laterale può ora arrivare alla folla: la capacità può
+    // scendere sotto 1, ma mai a zero o negativa.
+    expect(Number(hordes[1])).toBeGreaterThanOrEqual(0);
+    expect(Number(hordes[2])).toBeGreaterThan(0);
   });
 
   test('costo di un contatto: frazione in calo, pavimento e perdite coerenti', () => {

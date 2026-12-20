@@ -13,6 +13,13 @@ rapido ×2, uno ogni 40 soldati e mai meno di uno — la stessa regola vale per 
 per i premi dei barili e per il saccheggio), evita i barili — alcuni
 corazzati, che si aprono solo da vicino — affronta le orde (dai livelli alti arrivano
 anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
+Dal livello 2 ogni orda ha in testa un Corridore: un nemico arancione con un punto
+esclamativo sopra la testa, più veloce degli altri (`enemies.runnerSpeed`), che
+regge `enemies.runnerHits` colpi (2) prima di cadere e arriva da fuori il bordo
+del ponte (`enemies.runnerFromSide`), quindi il fuoco frontale lo copre solo negli
+ultimi metri. Se arriva alla folla porta via `enemies.runnerLoss` soldati (3)
+invece di uno: va abbattuto subito, spostando la folla sulla sua colonna. Il
+livello 1 non ha corridori e resta identico.
 
 - Formato verticale 9:16, controlli touch o mouse (trascina per spostare la folla) e
   frecce / A-D sulla tastiera.
@@ -227,8 +234,9 @@ renderer, mondo 3D, input, audio e HUD, che non toccano i numeri. Non ricopia
 finale, folla e HP del boss, durata dello scontro, contatti con i barili (con la
 folla e i soldati persi di ognuno), perdite da orde e da slam, ed esito.
 
-Il bot prende sempre il lato migliore del pannello, schiva le corsie dello slam
-e passa al centro dei santuari. Il caso è seedato (`--seed`), quindi due giri
+Il bot prende sempre il lato migliore del pannello, schiva le corsie dello slam,
+passa al centro dei santuari e si sposta sulla colonna del Corridore quando è
+vicino, perché è la priorità. Il caso è seedato (`--seed`), quindi due giri
 con gli stessi argomenti danno gli stessi numeri. Con `--crash` il bot resta
 fuori dalla linea di tiro e si sposta sul barile solo negli ultimi metri, così
 il barile arriva vivo al contatto e il suo costo si misura anche ai primi

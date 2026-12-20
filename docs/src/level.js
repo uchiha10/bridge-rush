@@ -471,6 +471,7 @@ export class Level {
       Math.round(cfg.baseCount + (this.number - 1) * cfg.countPerLevel)
     );
 
+    const flank = this.number >= cfg.flankFromLevel && this.rng() < cfg.flankChance;
     const horde = new Horde(this.root, {
       z,
       count,
@@ -479,7 +480,12 @@ export class Level {
       rng: this.rng,
       // Dai livelli indicati in config alcune orde arrivano da fuori il ponte:
       // convergono di lato, dove il fuoco frontale non le copre subito.
-      flank: this.number >= cfg.flankFromLevel && this.rng() < cfg.flankChance,
+      flank,
+      // Corridore: dal livello 2, un nemico veloce in testa all'orda. Al
+      // livello 1 non si aggiunge nulla e non si consuma nessun numero in più.
+      runners: this.number >= cfg.runnerFromLevel ? cfg.runnerPerHorde : 0,
+      // Il primo corridore di ogni orda alterna il lato, senza estrarre numeri.
+      runnerSide: this.hordes.length % 2 === 0 ? -1 : 1,
     });
 
     this.hordes.push(horde);
