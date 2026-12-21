@@ -3,7 +3,8 @@
  *
  * Il layout cambia a ogni tentativo: posizioni, scelte e premi di pannelli,
  * barili, orde, santuari e crolli sono estratti a caso con `Math.random`.
- * Alterna pannelli matematici, barili e piccole orde, poi il boss in fondo.
+ * Dal livello 2 gli ostacoli seguono gli schemi curati di `patterns.js`; il
+ * livello 1 resta sulla sequenza fissa. Il boss è sempre in fondo al ponte.
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
@@ -13,6 +14,7 @@ import { Collapse } from './collapse.js';
 import { Shrine } from './shrine.js';
 import { LEVEL_ONE_EXCLUDE, rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
+import { selectPattern } from './patterns.js';
 import { Boss } from './boss.js';
 import {
   barrelBonus,
@@ -89,6 +91,9 @@ export class Level {
     this.shrines = [];
     this.hordes = [];
     this.collapses = [];
+    // Schemi scelti dal generatore (vuoto nel livello 1, che resta sulla
+    // sequenza fissa): serve a test e bot per controllare l'alternanza.
+    this.patternIds = [];
     this.boss = null;
     // Gli HP del boss si ricalcolano una volta all'ingaggio, con la folla
     // effettiva (vedi l'update): non con quella di inizio livello.
@@ -133,12 +138,33 @@ export class Level {
       shrineZs.push(shrineZ);
     }
 
-    // Sequenza che alterna gli ostacoli (facile da modificare).
-    const sequence = ['panel', 'barrel', 'horde', 'panel', 'barrel', 'horde', 'panel', 'barrel', 'horde'];
+    // Il livello 1 tiene la sequenza fissa di sempre, per non cambiarne il
+    // tracciato; dal livello 2 si usano gli schemi curati di `patterns.js`.
+    const legacySequence = ['panel', 'barrel', 'horde', 'panel', 'barrel', 'horde', 'panel', 'barrel', 'horde'];
+    const usePatterns = this.number >= CONFIG.patterns.fromLevel;
+    let patternSteps = [];
+    let lastType = null;
     let z = cfg.panels.firstZ;
     let step = 0;
     let panelIndex = 0;
     let shrineIndex = 0;
+
+    const nextObstacleType = () => {
+      if (!usePatterns) return legacySequence[step % legacySequence.length];
+      if (patternSteps.length === 0) {
+        const pattern = selectPattern({
+          history: this.patternIds,
+          lastType,
+          rng: this.rng,
+          level: this.number,
+        });
+        this.patternIds.push(pattern.id);
+        patternSteps = pattern.steps.slice();
+      }
+      const type = patternSteps.shift();
+      lastType = type;
+      return type;
+    };
 
     while (z < endZ) {
       const nextShrine = shrineZs[shrineIndex];
@@ -156,7 +182,7 @@ export class Level {
         continue;
       }
 
-      const type = sequence[step % sequence.length];
+      const type = nextObstacleType();
 
       if (type === 'panel') {
         // Il primo pannello del livello 1 è il tutorial (+10 contro −5); tutti

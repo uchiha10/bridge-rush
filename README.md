@@ -16,13 +16,18 @@ anche di lato) e abbatte il boss finale a fasi, colpendo il suo punto debole.
 Dal livello 2 ogni orda ha in testa un Corridore: un nemico arancione con un punto
 esclamativo sopra la testa, più veloce degli altri (`enemies.runnerSpeed`), che
 regge `enemies.runnerHits` colpi (2) prima di cadere e arriva da fuori il bordo
-del ponte (`enemies.runnerFromSide`), quindi il fuoco frontale lo copre solo negli
-ultimi metri. Se arriva alla folla porta via `enemies.runnerLoss` soldati (3)
+del ponte (`enemies.runnerFromSide`), alternando il lato a ogni orda, quindi il
+fuoco frontale lo copre solo negli ultimi metri. Se arriva alla folla porta via `enemies.runnerLoss` soldati (3)
 invece di uno: va abbattuto subito, spostando la folla sulla sua colonna. Il
 livello 1 non ha corridori e resta identico.
 
 - Formato verticale 9:16, controlli touch o mouse (trascina per spostare la folla) e
   frecce / A-D sulla tastiera.
+- Dal livello 2 pannelli, barili e orde seguono schemi curati (`patterns.js`): il
+  primo è un'apertura sicura col pannello, lo schema dopo cambia il tipo dominante
+  (pannelli, barili o orde) e non ripete gli ultimi due, e tra uno schema e l'altro
+  non si attaccano due ostacoli uguali. Gli schemi con più orde arrivano dal livello 4,
+  per non sommare troppe orde con pochi soldati. Il livello 1 resta sulla sequenza fissa di prima.
 - Fuoco automatico, formazione circolare, livello da 300 m, boss con attacchi a corsia.
 - Audio procedurale (WebAudio, nessun file da caricare) con pulsante mute nell'HUD; la
   preferenza è salvata in `localStorage`, come il record del livello più alto (mostrato nel
@@ -133,6 +138,7 @@ repo resta libera per script e build future.
 | `docs/manifest.webmanifest`, `docs/sw.js`, `docs/icons/` | Installazione sul telefono e cache offline legata alla versione |
 | `docs/src/main.js` | Bootstrap del gioco |
 | `docs/src/game.js`, `docs/src/level.js`, `docs/src/world.js` | Loop, livelli, ponte e ambiente |
+| `docs/src/patterns.js` | Schemi curati degli ostacoli e vincoli anti-ripetizione (dal livello 2) |
 | `docs/src/crowd.js`, `docs/src/projectiles.js`, `docs/src/enemies.js` | Folla, proiettili, orde |
 | `docs/src/boss.js` | Boss a fasi, core, telegrafi delle corsie |
 | `docs/src/panels.js`, `docs/src/barrels.js`, `docs/src/effects.js` | Pannelli matematici, barili, particelle |

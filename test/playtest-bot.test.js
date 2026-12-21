@@ -10,6 +10,7 @@ import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { CONFIG } from '../docs/src/config.js';
+import { PATTERNS } from '../docs/src/patterns.js';
 
 const root = join(import.meta.dir, '..');
 const tool = join(root, 'tools', 'playtest-bot.js');
@@ -54,6 +55,15 @@ describe('playtest-bot: giro headless', () => {
 
   test('è deterministico: due esecuzioni identiche', () => {
     expect(run().out).toBe(out);
+  });
+
+  test('stampa gli schemi curati usati dal livello 2 in poi', () => {
+    const summary = out.match(/^Schemi usati: (.+)$/m);
+    expect(summary).not.toBeNull();
+    const ids = new Set(PATTERNS.map((pattern) => pattern.id));
+    const used = summary[1].split(' · ').map((entry) => entry.split(' ')[0]);
+    expect(used.length).toBeGreaterThan(0);
+    for (const id of used) expect(ids.has(id)).toBe(true);
   });
 });
 

@@ -74,7 +74,7 @@ import { Level } from '../docs/src/level.js';
 import {
   barrelHpForCrowd,
   bossEngagePower,
-  bossHp,
+  bossHpForLevel,
   carriedCrowd,
   combatPower,
   crowdDps,
@@ -480,6 +480,11 @@ function bossFightVolleys(
 const stats = createRunStats();
 const rows = [];
 
+// Folla su cui si tarano gli HP del boss: al livello 1 resta quella di
+// riferimento, come in `Level`.
+const bossCrowdFor = (level, crowd) =>
+  level === 1 ? CONFIG.balance.referenceCrowdEnd : crowd;
+
 let startCrowd = CONFIG.crowd.startCount;
 let relics = 0;
 
@@ -639,14 +644,15 @@ for (let level = 1; level <= levels; level += 1) {
     }
 
     const engageCrowd = crowd;
-    // Livello 1: HP al riferimento, come nel gioco.
-    const hpCrowd = level === 1 ? CONFIG.balance.referenceCrowdEnd : engageCrowd;
+    // HP del boss come nel gioco (`bossHpForLevel`): al livello 1 folla di
+    // riferimento e scala del primo livello.
+    const hpCrowd = bossCrowdFor(level, engageCrowd);
     // Gli HP all'ingaggio usano la potenza corrente (reliquie del livello
     // comprese), come fa Level.update: `hpStart` resta per il confronto col
     // modello che usava la potenza di inizio livello.
     const bossPower = bossEngagePower(level, power, local);
-    const hpStart = bossHp(power, hpCrowd);
-    const hp = bossHp(bossPower, hpCrowd);
+    const hpStart = bossHpForLevel(level, power, hpCrowd);
+    const hp = bossHpForLevel(level, bossPower, hpCrowd);
     const fight = bossFight(hp, engageCrowd, bossPower, scenario.bossDodge, {
       coreShare: CORE_SHARE,
     });
@@ -659,6 +665,7 @@ for (let level = 1; level <= levels; level += 1) {
       crowd: engageCrowd,
       hp,
       hpStart,
+      bossPower,
       // Potenza a inizio livello (vecchia base degli HP) e potenza reale
       // all'ingaggio, che ora tara gli HP come fa Level.update.
       startDamageMul: stats.damageMul,
@@ -1075,10 +1082,14 @@ for (const value of exponents) {
 
     for (const row of rows) {
       const stop = row.stops[scenario.id];
-      const hpCrowd = row.level === 1 ? CONFIG.balance.referenceCrowdEnd : stop.crowd;
-      const fight = bossFight(bossHp(row.power, hpCrowd), stop.crowd, row.power, scenario.bossDodge, {
-        coreShare: CORE_SHARE,
-      });
+      const hpCrowd = bossCrowdFor(row.level, stop.crowd);
+      const fight = bossFight(
+        bossHpForLevel(row.level, stop.bossPower, hpCrowd),
+        stop.crowd,
+        stop.bossPower,
+        scenario.bossDodge,
+        { coreShare: CORE_SHARE }
+      );
       if (fight.won) {
         total += fight.seconds;
         wins += 1;

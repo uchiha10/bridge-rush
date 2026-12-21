@@ -217,6 +217,7 @@ for (let played = 0; played < levels; played += 1) {
   record.time = frames * DT;
   record.fight = record.boss ? Math.max(0, frames * DT - record.boss.at) : 0;
   record.barrels = game.level.barrels.length;
+  record.patterns = [...game.level.patternIds];
   record.result =
     game.state === 'bossDefeated' ? 'vinto' : game.state === 'defeat' ? 'perso' : 'tempo';
 
@@ -251,6 +252,7 @@ console.log(
     pad('HP boss', 10, true),
     pad('scontro', 8, true),
     pad('tempo', 7, true),
+    pad('schemi', 38, true),
     pad('barili', 7, true),
     pad('perdite barile', 15, true),
     pad('orde', 5, true),
@@ -271,6 +273,7 @@ for (const row of rows) {
       pad(row.boss ? formatCompact(row.boss.hp) : '—', 10, true),
       pad(row.boss ? fixed(row.fight) : '—', 8, true),
       pad(fixed(row.time, 1), 7, true),
+      pad(row.patterns.length > 0 ? row.patterns.join('+') : '—', 38, true),
       pad(`${row.contacts.length}/${row.barrels}`, 7, true),
       pad(contacts, 15, true),
       pad(row.loss.orda ?? 0, 5, true),
@@ -290,6 +293,18 @@ console.log(
   `\nBarili travolti: ${barrelLosses} soldati persi · barili: ${barrelsHit}/${barrelsTotal}` +
     ` · orde: ${hordeLosses} · crolli: ${collapseLosses} · livelli persi: ${defeated}/${rows.length}`
 );
+
+const patternCounts = new Map();
+for (const row of rows) {
+  for (const id of row.patterns) patternCounts.set(id, (patternCounts.get(id) ?? 0) + 1);
+}
+if (patternCounts.size > 0) {
+  const list = [...patternCounts]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([id, count]) => `${id} ${count}`)
+    .join(' · ');
+  console.log(`Schemi usati: ${list}`);
+}
 
 // Durata: quanto tempo passa da "inizia" a boss caduto, boss compresi.
 const totalTime = rows.reduce((sum, row) => sum + row.time, 0);

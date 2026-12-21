@@ -246,6 +246,23 @@ export const CONFIG = {
   },
 
   /* ------------------------------------------------------------------ */
+  /* Schemi dei livelli (dal livello 2)                                  */
+  /* ------------------------------------------------------------------ */
+  patterns: {
+    // Il livello 1 resta sulla vecchia sequenza fissa; dal livello 2 il
+    // generatore usa gli schemi curati di `patterns.js`. Non si ripropone uno
+    // schema usato nelle ultime `avoidRecent` scelte dello stesso livello; il
+    // primo schema è sempre un'apertura sicura (pannello per primo, mai
+    // un'orda), così con pochi soldati non si arriva subito a un muro. Gli
+    // schemi con focus orde (due orde su quattro ostacoli) arrivano dal livello
+    // `hordeFocusFromLevel`: ai livelli 2-3 una coppia con l'apertura farebbe
+    // tre orde con 7-10 soldati, troppe per il modello attento.
+    fromLevel: 2,
+    avoidRecent: 2,
+    hordeFocusFromLevel: 4,
+  },
+
+  /* ------------------------------------------------------------------ */
   /* Santuari delle reliquie (elemento roguelike)                        */
   /* ------------------------------------------------------------------ */
   shrines: {
@@ -399,8 +416,9 @@ export const CONFIG = {
     runnerPerHorde: 1,
     runnerSpeed: 9.5,
     runnerHits: 2, // colpi necessari per abbatterlo
-    // Arriva da fuori il bordo del ponte, come le orde laterali: il fuoco
-    // frontale non lo copre finché non entra nella linea di tiro.
+    // Arriva da fuori il bordo del ponte, come le orde laterali, alternando il
+    // lato a ogni orda: il fuoco frontale non lo copre finché non entra nella
+    // linea di tiro.
     runnerFromSide: true,
     runnerSideMargin: 3.5, // metri oltre il bordo del ponte (a 4.0 il bot dei barili perde troppo)
     runnerSideJitter: 2.4, // variazione casuale del punto di partenza

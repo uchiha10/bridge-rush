@@ -6,7 +6,8 @@
  * durate positive, scontri persi solo dove la folla può davvero azzerarsi,
  * margini positivi, medie degli esponenti crescenti a parità di sconfitte e
  * curva del costo di un contatto con i barili. Se la simulazione si rompe in
- * silenzio, il test cade.
+ * silenzio, il test cade. Un blocco ripete la simulazione su più seed: il solo
+ * seed 1337 non deve nascondere sconfitte dell'attento.
  */
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -61,6 +62,9 @@ const compact = (value) => {
 };
 
 const percent = (value) => Number(value.replace('%', '').replace('+', ''));
+
+const MULTI_SEED = [1, 2, 3, 7, 42, 99, 2024, 1337];
+const ATTENTIVE_DEFEAT = /^debug lv(\d+) attento: .* · perso /gm;
 
 describe('balance-sim: esecuzione', () => {
   test('esce senza errori e senza messaggi su stderr', () => {
@@ -238,6 +242,25 @@ describe('balance-sim: tabelle', () => {
       expect(Number(max)).toBeGreaterThanOrEqual(Number(intact));
       expect(Math.abs(Number(max) - worst)).toBeLessThanOrEqual(barrels);
     }
+  });
+
+  test('su più seed l’attento non perde mai', () => {
+    const defeats = [];
+    for (const seed of MULTI_SEED) {
+      const run = runSim([`--seed=${seed}`, '--debug']);
+      expect(run.code, `seed ${seed}`).toBe(0);
+      expect(run.err, `seed ${seed}`).toBe('');
+      expect(run.out, `seed ${seed}`).not.toMatch(/NaN|Infinity|undefined/);
+      for (const match of run.out.matchAll(ATTENTIVE_DEFEAT)) {
+        defeats.push({ seed, level: Number(match[1]) });
+      }
+    }
+
+    // Il solo seed 1337 non basta: senza il limite sugli schemi con focus orde
+    // qui comparivano il Lv 2 del seed 99 e il Lv 3 del seed 2024. Anche i
+    // casi del livello 1 (seed 3 e 99) sono spariti da quando la simulazione
+    // applica `bossHpForLevel` come il gioco: l'attento non perde mai.
+    expect(defeats).toEqual([]);
   });
 
   test('le medie degli esponenti crescono con l’esponente', () => {

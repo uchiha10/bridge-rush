@@ -231,7 +231,7 @@ export class Horde {
         // Usa un solo rng() come il ramo normale, così i numeri estratti per
         // gli altri nemici non cambiano.
         // Alterna fra le orde (runnerSide ±1) e si inverte dentro l'orda.
-        const side = (i % 2 === 0 ? 1 : -1) * (runnerSide < 0 ? -1 : 1);
+        const side = i % 2 === 0 ? runnerSide : -runnerSide;
         const cfg = CONFIG.enemies;
         x = side * (halfDeck + cfg.runnerSideMargin + rng() * cfg.runnerSideJitter);
       } else if (flank) {
