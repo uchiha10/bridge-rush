@@ -26,6 +26,7 @@ const SHELL = [
   './src/errors.js',
   './src/game.js',
   './src/config.js',
+  './src/biomes.js',
   './src/balance.js',
   './src/level.js',
   './src/world.js',

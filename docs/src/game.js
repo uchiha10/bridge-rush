@@ -12,6 +12,7 @@ import { BulletPool } from './projectiles.js';
 import { Effects } from './effects.js';
 import { Level } from './level.js';
 import { createWorld } from './world.js';
+import { biomeForLevel } from './biomes.js';
 import { DragInput, KeyInput } from './input.js';
 import { GameAudio } from './audio.js';
 import {
@@ -95,7 +96,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 420);
 
     /* ------------------------------ mondo ----------------------------- */
-    if (!headless) createWorld(this.scene);
+    this.world = headless ? null : createWorld(this.scene);
     this.crowd = new Crowd(this.scene);
     this.bullets = new BulletPool(this.scene, CONFIG.combat);
     this.effects = new Effects(this.scene);
@@ -765,6 +766,8 @@ export class Game {
   /* ------------------------------------------------------------------ */
 
   createLevel(number) {
+    // Il bioma cambia ogni 5 livelli: palette, nebbia e sagome laterali.
+    this.world?.setBiome(biomeForLevel(number));
     if (this.level) this.level.dispose();
 
     this.level = new Level({

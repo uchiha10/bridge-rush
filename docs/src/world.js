@@ -1,13 +1,18 @@
 /**
- * world.js — Ambiente: cielo, acqua, ponte, ringhiere e isole decorative.
+ * world.js — Ambiente: cielo, acqua, ponte, ringhiere e sagome laterali.
  * Puramente estetico: nessuna logica di gioco.
  *
  * Notte al neon: cielo sfumato dipinto una volta su una tela piccola, materiali
  * scuri e strisce additive al posto di luci vere. Niente texture da scaricare,
  * niente passaggi a schermo intero: il costo è qualche disegno in più.
+ *
+ * `setBiome` cambia palette, nebbia e sagome laterali a ogni bioma (vedi
+ * CONFIG.biomes): il mondo si costruisce una volta sola e aggiorna i materiali.
  */
 import * as THREE from '../vendor/three.module.js';
 import { CONFIG } from './config.js';
+import { biomeForLevel } from './biomes.js';
+import { mulberry32 } from './utils.js';
 
 /** Materiale che si accende: colore pieno, somma sulla scena, niente ombre. */
 function neonMaterial(color, opacity) {
@@ -20,25 +25,109 @@ function neonMaterial(color, opacity) {
   });
 }
 
+/** Due materiali per le sagome lontane: chiare e scure, con un filo di luce. */
+function obstacleMaterials(theme, flatShading = false) {
+  return [
+    new THREE.MeshStandardMaterial({
+      color: theme.island,
+      emissive: theme.islandGlow,
+      emissiveIntensity: 0.5,
+      roughness: 1,
+      flatShading,
+    }),
+    new THREE.MeshStandardMaterial({
+      color: theme.islandLight,
+      emissive: theme.islandGlowLight,
+      emissiveIntensity: 0.5,
+      roughness: 1,
+      flatShading,
+    }),
+  ];
+}
+
+/**
+ * Sagome laterali di un bioma. Sono ostacoli solo di scena (mai sulla corsia):
+ * citta` lontana per il porto, scogli per la scogliera, guglie per il cratere.
+ */
+const OBSTACLE_SHAPES = {
+  city: {
+    geometry: () => new THREE.BoxGeometry(1, 1, 1),
+    count: 26,
+    flat: false,
+    place: (mesh, rng, length) => {
+      const side = rng() < 0.5 ? -1 : 1;
+      const height = 3 + rng() * 12;
+      mesh.scale.set(4 + rng() * 10, height, 4 + rng() * 10);
+      mesh.position.set(side * (18 + rng() * 42), -2.4 + height / 2, rng() * length);
+    },
+  },
+  rocks: {
+    geometry: () => new THREE.DodecahedronGeometry(1, 0),
+    count: 28,
+    flat: true,
+    place: (mesh, rng, length) => {
+      const side = rng() < 0.5 ? -1 : 1;
+      const radius = 2.4 + rng() * 5.5;
+      const height = 2.5 + rng() * 5.5;
+      mesh.scale.set(radius, height, radius * (0.8 + rng() * 0.4));
+      mesh.rotation.y = rng() * Math.PI * 2;
+      mesh.position.set(side * (13 + rng() * 36), -2.4 + height * 0.35, rng() * length);
+    },
+  },
+  spires: {
+    geometry: () => new THREE.ConeGeometry(1, 1, 5),
+    count: 26,
+    flat: true,
+    place: (mesh, rng, length) => {
+      const side = rng() < 0.5 ? -1 : 1;
+      const radius = 1.5 + rng() * 2.8;
+      const height = 5 + rng() * 11;
+      mesh.scale.set(radius, height, radius);
+      mesh.rotation.y = rng() * Math.PI * 2;
+      mesh.position.set(side * (16 + rng() * 40), -2.4 + height / 2, rng() * length);
+    },
+  },
+};
+
+function createObstacleGroup(biome, length, index) {
+  const group = new THREE.Group();
+  group.userData.biomeId = biome.id;
+  // Il primo bioma conserva le stesse chiamate a Math.random di sempre, così
+  // la scena del livello 1 (e del menu) resta identica. Gli altri usano un
+  // generatore proprio: costruirli non tocca i numeri casuali del livello.
+  const rng = index === 0 ? Math.random : mulberry32(0xb10 + index * 97);
+  const shape = OBSTACLE_SHAPES[biome.obstacles] ?? OBSTACLE_SHAPES.city;
+  const geometry = shape.geometry();
+  const materials = obstacleMaterials(biome.theme, shape.flat);
+  for (let i = 0; i < shape.count; i += 1) {
+    const mesh = new THREE.Mesh(geometry, materials[i % 3 === 0 ? 0 : 1]);
+    shape.place(mesh, rng, length);
+    group.add(mesh);
+  }
+  return group;
+}
+
 export function createWorld(scene) {
-  const theme = CONFIG.graphics.theme;
+  const firstBiome = biomeForLevel(1);
+  const theme = firstBiome.theme;
 
   scene.background = new THREE.Color(theme.skyTop);
-  scene.fog = new THREE.Fog(theme.fog, 60, 210);
+  scene.fog = new THREE.Fog(theme.fog, theme.fogNear, theme.fogFar);
 
   /* ------------------------------- cielo ------------------------------ */
-  // Sfera vista da dentro con una sfumatura verticale: 4×256 pixel di tela,
-  // un solo disegno. Prima il cielo era un colore piatto, un muro in alto.
+  // Sfera vista da dentro con una sfumatura verticale: 4×256 pixel di tela.
   const skyCanvas = document.createElement('canvas');
   skyCanvas.width = 4;
   skyCanvas.height = 256;
   const skyContext = skyCanvas.getContext('2d');
-  const skyGradient = skyContext.createLinearGradient(0, 0, 0, 256);
-  skyGradient.addColorStop(0, theme.skyTop);
-  skyGradient.addColorStop(0.55, theme.skyMid);
-  skyGradient.addColorStop(1, theme.skyHorizon);
-  skyContext.fillStyle = skyGradient;
-  skyContext.fillRect(0, 0, 4, 256);
+  const paintSky = (next) => {
+    const gradient = skyContext.createLinearGradient(0, 0, 0, 256);
+    gradient.addColorStop(0, next.skyTop);
+    gradient.addColorStop(0.55, next.skyMid);
+    gradient.addColorStop(1, next.skyHorizon);
+    skyContext.fillStyle = gradient;
+    skyContext.fillRect(0, 0, 4, 256);
+  };
 
   const skyTexture = new THREE.CanvasTexture(skyCanvas);
   skyTexture.colorSpace = THREE.SRGBColorSpace;
@@ -61,8 +150,8 @@ export function createWorld(scene) {
   };
 
   /* ------------------------------- luci ------------------------------- */
-  // Luna fredda dall'alto e un riempimento viola di lato: due direzionali più
-  // un emisfero, come prima per numero di luci.
+  // Luna fredda dall'alto e un riempimento del colore d'accento del bioma:
+  // due direzionali più un emisfero, come prima per numero di luci.
   scene.add(new THREE.HemisphereLight('#6f8fc9', '#0a1020', 0.85));
 
   const moon = new THREE.DirectionalLight('#cfe0ff', 1.8);
@@ -81,16 +170,14 @@ export function createWorld(scene) {
   const length = CONFIG.bridge.length;
 
   // Acqua sotto il ponte
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, length + 260),
-    new THREE.MeshStandardMaterial({
-      color: theme.water,
-      emissive: theme.waterGlow,
-      emissiveIntensity: 0.5,
-      roughness: 0.25,
-      metalness: 0.55,
-    })
-  );
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    color: theme.water,
+    emissive: theme.waterGlow,
+    emissiveIntensity: 0.5,
+    roughness: 0.25,
+    metalness: 0.55,
+  });
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(420, length + 260), waterMaterial);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -2.4, length / 2);
   world.add(water);
@@ -108,16 +195,14 @@ export function createWorld(scene) {
   // Impalcato
   // Un filo di emissione sull'impalcato: sotto la camera arriva poca luce,
   // così il primo tratto non diventa un buco nero. Non alza il resto della scena.
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(width, 0.7, length + 20),
-    new THREE.MeshStandardMaterial({
-      color: theme.deck,
-      emissive: theme.deckGlow,
-      emissiveIntensity: 0.7,
-      roughness: 0.85,
-      metalness: 0.1,
-    })
-  );
+  const deckMaterial = new THREE.MeshStandardMaterial({
+    color: theme.deck,
+    emissive: theme.deckGlow,
+    emissiveIntensity: 0.7,
+    roughness: 0.85,
+    metalness: 0.1,
+  });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.7, length + 20), deckMaterial);
   deck.position.set(0, -0.35, length / 2);
   world.add(deck);
 
@@ -217,14 +302,16 @@ export function createWorld(scene) {
   world.add(posts, caps);
 
   // Linea di partenza
+  const startLineMaterial = neonMaterial(theme.neon, 0.9);
   const startLine = new THREE.Mesh(
     new THREE.BoxGeometry(width - 1.2, 0.08, 0.4),
-    neonMaterial(theme.neon, 0.9)
+    startLineMaterial
   );
   startLine.position.set(0, 0.05, 2);
   world.add(startLine);
 
-  // Arena del boss: disco rosso spento e anello acceso sul bordo.
+  // Arena del boss: disco rosso spento e anello acceso sul bordo. Resta rossa
+  // in tutti i biomi: è il colore del pericolo, non dell'ambiente.
   const arenaZ = length - CONFIG.boss.zClear;
   const arena = new THREE.Mesh(
     new THREE.CylinderGeometry(4.3, 4.3, 0.12, 40),
@@ -245,35 +332,48 @@ export function createWorld(scene) {
   arenaRing.position.set(0, 0.14, arenaZ);
   world.add(arenaRing);
 
-  /* --------------------------- isole lontane -------------------------- */
-  const islandGeometry = new THREE.BoxGeometry(1, 1, 1);
-  // Sagome con un filo di luce: si leggono nella nebbia senza diventare
-  // il soggetto della scena.
-  const islandMaterials = [
-    new THREE.MeshStandardMaterial({
-      color: theme.island,
-      emissive: theme.islandGlow,
-      emissiveIntensity: 0.5,
-      roughness: 1,
-    }),
-    new THREE.MeshStandardMaterial({
-      color: theme.islandLight,
-      emissive: theme.islandGlowLight,
-      emissiveIntensity: 0.5,
-      roughness: 1,
-    }),
-  ];
+  /* -------------------------- cambio bioma ---------------------------- */
+  const obstacleGroups = new Map();
+  let activeBiomeId = null;
 
-  for (let i = 0; i < 26; i += 1) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const height = 3 + Math.random() * 12;
-    const island = new THREE.Mesh(islandGeometry, islandMaterials[i % 3 === 0 ? 0 : 1]);
-    island.scale.set(4 + Math.random() * 10, height, 4 + Math.random() * 10);
-    island.position.set(
-      side * (18 + Math.random() * 42),
-      -2.4 + height / 2,
-      Math.random() * length
-    );
-    world.add(island);
-  }
+  const applyTheme = (next) => {
+    scene.background.set(next.skyTop);
+    scene.fog.color.set(next.fog);
+    scene.fog.near = next.fogNear;
+    scene.fog.far = next.fogFar;
+    paintSky(next);
+    skyTexture.needsUpdate = true;
+    fill.color.set(next.neonAlt);
+    waterMaterial.color.set(next.water);
+    waterMaterial.emissive.set(next.waterGlow);
+    reflectionMaterial.color.set(next.neon);
+    deckMaterial.color.set(next.deck);
+    deckMaterial.emissive.set(next.deckGlow);
+    plankMaterial.color.set(next.plank);
+    plankMaterial.emissive.set(next.plankGlow);
+    dashMaterial.color.set(next.neon);
+    railMaterial.color.set(next.rail);
+    railBaseMaterial.color.set(next.railBase);
+    railGlowMaterial.color.set(next.neon);
+    postMaterial.color.set(next.post);
+    capMaterial.color.set(next.neonAlt);
+    startLineMaterial.color.set(next.neon);
+  };
+
+  const setBiome = (biome) => {
+    if (biome.id === activeBiomeId) return;
+    applyTheme(biome.theme);
+    let group = obstacleGroups.get(biome.id);
+    if (!group) {
+      const index = CONFIG.biomes.list.indexOf(biome);
+      group = createObstacleGroup(biome, length, index);
+      obstacleGroups.set(biome.id, group);
+      world.add(group);
+    }
+    for (const [id, other] of obstacleGroups) other.visible = id === biome.id;
+    activeBiomeId = biome.id;
+  };
+
+  setBiome(firstBiome);
+  return { setBiome };
 }

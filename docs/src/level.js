@@ -16,6 +16,7 @@ import { LEVEL_ONE_EXCLUDE, rollChoices } from './relics.js';
 import { Horde } from './enemies.js';
 import { selectPattern } from './patterns.js';
 import { Boss } from './boss.js';
+import { themeForLevel } from './biomes.js';
 import {
   barrelBonus,
   barrelHp,
@@ -296,6 +297,7 @@ export class Level {
           laneX,
           laneWidth: CONFIG.boss.laneWidth,
           effects: this.effects,
+          theme: themeForLevel(this.number),
         })
       );
     }

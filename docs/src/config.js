@@ -11,6 +11,33 @@
  */
 export const VERSION = 'v63';
 
+// Tema del bioma "Porto al neon" (livelli 1-5). È il primo elemento di
+// `biomes.list`: gli altri biomi cambiano palette, nebbia e sagome laterali,
+// restando tutti di notte.
+const NIGHT_THEME = {
+  skyTop: '#05070f',
+  skyMid: '#0e1c36',
+  skyHorizon: '#2b4470',
+  fog: '#101d33',
+  fogNear: 60,
+  fogFar: 210,
+  water: '#0e2740',
+  waterGlow: '#0e3555',
+  deck: '#2b3650',
+  deckGlow: '#0e1728',
+  plank: '#46526f',
+  plankGlow: '#101b2e',
+  rail: '#0e1c2f',
+  railBase: '#0a1728',
+  post: '#16233a',
+  island: '#1b2c46',
+  islandLight: '#243a5c',
+  islandGlow: '#0d1c33',
+  islandGlowLight: '#101f3a',
+  neon: '#22d3ee',
+  neonAlt: '#a855f7',
+};
+
 export const CONFIG = {
   /* ------------------------------------------------------------------ */
   /* Grafica (scelta nel menu Opzioni)                                   */
@@ -28,32 +55,81 @@ export const CONFIG = {
     // salvata dopo una ricarica), così il gioco non combatte con chi vuole una
     // qualità più alta.
     autoQuality: { minFps: 32, seconds: 3 },
+  },
 
-    // Colori della scena notturna. Stanno qui perché mondo (world.js),
-    // santuario (shrine.js) e boss (boss.js) li leggono dallo stesso posto.
-    // Il look è fatto di tinte scure e strisce additive: nessuna texture da
-    // scaricare e nessun passaggio a schermo intero (niente bloom).
-    theme: {
-      skyTop: '#05070f',
-      skyMid: '#0e1c36',
-      skyHorizon: '#2b4470',
-      fog: '#101d33',
-      water: '#0e2740',
-      waterGlow: '#0e3555',
-      deck: '#2b3650',
-      deckGlow: '#0e1728',
-      plank: '#46526f',
-      plankGlow: '#101b2e',
-      rail: '#0e1c2f',
-      railBase: '#0a1728',
-      post: '#16233a',
-      island: '#1b2c46',
-      islandLight: '#243a5c',
-      islandGlow: '#0d1c33',
-      islandGlowLight: '#101f3a',
-      neon: '#22d3ee',
-      neonAlt: '#a855f7',
-    },
+  /* ------------------------------------------------------------------ */
+  /* Biomi: palette, nebbia e ostacoli laterali ogni 5 livelli           */
+  /* ------------------------------------------------------------------ */
+  // Un solo tema notturno per tutta la run: cambia il colore della notte, non
+  // l'ora del giorno. I biomi sono solo estetica (nessun effetto su layout,
+  // difficoltà o numeri casuali del livello) e ruotano ogni `every` livelli.
+  // Il primo bioma usa il tema di sempre: il livello 1 resta identico.
+  biomes: {
+    every: 5,
+    list: [
+      {
+        id: 'porto',
+        name: 'Porto al neon',
+        theme: NIGHT_THEME,
+        obstacles: 'city',
+      },
+      {
+        id: 'scogliera',
+        name: 'Scogliera verde',
+        theme: {
+          skyTop: '#04100e',
+          skyMid: '#0a2723',
+          skyHorizon: '#1f5c4f',
+          fog: '#0b211e',
+          fogNear: 48,
+          fogFar: 172,
+          water: '#07231d',
+          waterGlow: '#0c3d32',
+          deck: '#1c3832',
+          deckGlow: '#081f1b',
+          plank: '#3d6157',
+          plankGlow: '#0b251f',
+          rail: '#09201c',
+          railBase: '#061612',
+          post: '#102a24',
+          island: '#15332c',
+          islandLight: '#214a3f',
+          islandGlow: '#08211c',
+          islandGlowLight: '#0d2d25',
+          neon: '#5eead4',
+          neonAlt: '#fbbf24',
+        },
+        obstacles: 'rocks',
+      },
+      {
+        id: 'cratere',
+        name: 'Cratere di rame',
+        theme: {
+          skyTop: '#0d0807',
+          skyMid: '#25130d',
+          skyHorizon: '#5b2d1b',
+          fog: '#1f120d',
+          fogNear: 52,
+          fogFar: 182,
+          water: '#1b0e09',
+          waterGlow: '#3d1c10',
+          deck: '#32221a',
+          deckGlow: '#160c08',
+          plank: '#593f30',
+          plankGlow: '#1b0f0a',
+          rail: '#23150e',
+          railBase: '#150c08',
+          post: '#2c1911',
+          island: '#301d16',
+          islandLight: '#482d21',
+          islandGlow: '#1e110b',
+          islandGlowLight: '#2b160f',
+          neon: '#fb923c',
+          neonAlt: '#38bdf8',
+        },
+        obstacles: 'spires',
+      },
+    ],
   },
 
   /* ------------------------------------------------------------------ */

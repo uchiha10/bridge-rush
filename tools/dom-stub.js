@@ -33,6 +33,11 @@ class StubContext {
     return { addColorStop() {} };
   }
 
+  // Gradiente verticale del cielo del mondo (world.js).
+  createLinearGradient() {
+    return { addColorStop() {} };
+  }
+
   clearRect() {}
   fillRect() {}
   fillText() {}

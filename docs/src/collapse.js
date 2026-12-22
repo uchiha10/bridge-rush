@@ -17,7 +17,7 @@ import { LabelSprite, formatCompact } from './utils.js';
 const FALL_SECONDS = 0.7;
 
 export class Collapse {
-  constructor(parent, { z, laneX, laneWidth, effects = null }) {
+  constructor(parent, { z, laneX, laneWidth, effects = null, theme = CONFIG.biomes.list[0].theme }) {
     const cfg = CONFIG.collapses;
     this.z = z;
     this.laneX = laneX;
@@ -97,7 +97,6 @@ export class Collapse {
     parent.add(this.hole);
 
     /* -------------------------- assi che cadono ------------------------ */
-    const theme = CONFIG.graphics.theme;
     const pieceLength = this.length / 3;
     const debrisGeometry = new THREE.BoxGeometry(laneWidth - 0.5, 0.12, pieceLength - 0.1);
     const debrisMaterial = new THREE.MeshStandardMaterial({
