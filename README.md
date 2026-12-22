@@ -54,6 +54,14 @@ livello 1 non ha corridori e resta identico.
   si paga subito (`shrines.pactCost`), senza mai azzerare la folla.
 - Dopo ogni slam il core del boss scivola verso la corsia appena colpita
   (`coreLaneOffset`): chi resta fermo nella corsia libera non lo centra più.
+  Le corsie dello slam hanno anche tre frecce bianche a terra che puntano
+  all'impatto, così l'avviso si legge anche senza distinguere il rosso;
+  barile travolto, slam e sconfitta danno una vibrazione breve, dove il browser
+  la supporta.
+- Se gli fps restano sotto 32 per 3 secondi di fila, la grafica scende da sola
+  di un gradino (alta → media → bassa) e salva la scelta; una scelta manuale
+  nelle Opzioni blocca la discesa automatica e resta salvata anche dopo una
+  ricarica (`bridgeRush.qualityManual` in `localStorage`).
 - Elementi roguelike: ogni santuario offre tre reliquie (comune, rara o leggendaria) e la
   folla ottiene quella del piedistallo che attraversa. Le reliquie valgono per tutta la run:
   restano anche nei livelli successivi e si perdono solo con il game over. Si sommano tra

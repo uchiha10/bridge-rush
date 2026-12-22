@@ -11,6 +11,7 @@ import { CONFIG } from './config.js';
 const BEST_KEY = 'bridgeRush.best';
 const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
+const QUALITY_MANUAL_KEY = 'bridgeRush.qualityManual';
 const RUN_KEY = 'bridgeRush.run';
 /** Cause di perdita che il riepilogo di fine run conta (vedi Game.countLoss). */
 export const LOSS_CAUSES = ['barile', 'orda', 'boss', 'pannello', 'patto', 'crollo'];
@@ -362,4 +363,13 @@ export function readQuality() {
 
 export function writeQuality(quality) {
   if (QUALITY_LEVELS.includes(quality)) write(QUALITY_KEY, quality);
+}
+
+/** La qualità è stata scelta a mano: la discesa automatica non la tocca. */
+export function readQualityPinned() {
+  return read(QUALITY_MANUAL_KEY) === '1';
+}
+
+export function writeQualityPinned(pinned) {
+  write(QUALITY_MANUAL_KEY, pinned ? '1' : '0');
 }

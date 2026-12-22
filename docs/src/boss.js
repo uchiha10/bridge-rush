@@ -117,8 +117,21 @@ const BOSS = (() => {
   };
 })();
 
+// Frecce a terra delle corsie: puntano verso l'impatto (+Z). Sono bianche,
+// quindi la corsia si legge anche senza distinguere il rosso dai colori vicini.
+const LANE_ARROW = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.9, 0.55);
+  shape.lineTo(0, -0.55);
+  shape.lineTo(0.9, 0.55);
+  shape.closePath();
+  const geometry = new THREE.ShapeGeometry(shape);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+})();
+
 // Geometrie di modulo: restano fra i livelli.
-markShared(BOSS.body, BOSS.bodyRim, BOSS.details, BOSS.eyes, BOSS.armShape);
+markShared(BOSS.body, BOSS.bodyRim, BOSS.details, BOSS.eyes, BOSS.armShape, LANE_ARROW);
 
 export class Boss {
   constructor(parent, { z, hp, level = 1, effects, onDamage, onDefeated, onWeakPoint }) {
@@ -251,6 +264,7 @@ export class Boss {
 
     this.laneMeshes = {};
     this.laneEdges = {};
+    this.laneArrows = {};
     for (const [name, x] of Object.entries(laneCenters)) {
       // Rosso più scuro del bordo: sull'impalcato chiaro la tinta risalta
       // anche quando l'opacità scende nel punto basso del battito.
@@ -298,19 +312,41 @@ export class Boss {
         edges.push(edge);
       }
       this.laneEdges[name] = edges;
+
+      // Tre frecce bianche lungo la corsia: danno una forma all'avviso, non
+      // solo un colore, e pulsano insieme ai bordi durante il telegrafo.
+      const arrowMaterial = new THREE.MeshBasicMaterial({
+        color: '#f8fafc',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const arrows = [];
+      for (const offset of [-4.4, 0, 4.4]) {
+        const arrow = new THREE.Mesh(LANE_ARROW, arrowMaterial);
+        arrow.position.set(x, 0.065, laneZ + offset);
+        arrow.renderOrder = 5;
+        arrow.visible = false;
+        parent.add(arrow);
+        arrows.push(arrow);
+      }
+      this.laneArrows[name] = { material: arrowMaterial, meshes: arrows };
     }
   }
 
-  /** Mostra/nasconde una corsia (riempimento + bordi). */
+  /** Mostra/nasconde una corsia (riempimento + bordi + frecce). */
   setLaneVisible(name, visible) {
     this.laneMeshes[name].visible = visible;
     for (const edge of this.laneEdges[name]) edge.visible = visible;
+    for (const arrow of this.laneArrows[name].meshes) arrow.visible = visible;
   }
 
-  /** Opacità di riempimento e bordi: i bordi restano più accesi del decal. */
+  /** Opacità di riempimento, bordi e frecce: i segnali restano più accesi del decal. */
   setLaneGlow(name, fillOpacity, edgeOpacity) {
     this.laneMeshes[name].material.opacity = fillOpacity;
     for (const edge of this.laneEdges[name]) edge.material.opacity = edgeOpacity;
+    this.laneArrows[name].material.opacity = edgeOpacity;
   }
 
   /** Core sul petto, sempre visibile ma luminoso solo quando è esposto. */

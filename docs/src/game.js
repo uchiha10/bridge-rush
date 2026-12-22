@@ -19,9 +19,11 @@ import {
   clearRun,
   readBest,
   readQuality,
+  readQualityPinned,
   readRun,
   writeBest,
   writeQuality,
+  writeQualityPinned,
   writeRun,
 } from './storage.js';
 import { crowdOutcome, formatAmount, formatSlow, panelOutcome } from './panels.js';
@@ -70,6 +72,9 @@ export class Game {
     this.audio = new GameAudio();
     // Qualità grafica scelta nel menu Opzioni (preferenza salvata).
     this.quality = readQuality();
+    // Una scelta manuale (salvata) blocca la discesa automatica della qualità.
+    this.qualityPinned = readQualityPinned();
+    this.lowFpsSeconds = 0;
 
     /* ---------------------------- rendering --------------------------- */
     this.renderer = headless
@@ -215,10 +220,32 @@ export class Game {
     this._perfFrames += 1;
     if (this._perfSeconds < 0.5) return;
 
-    const fps = Math.round(this._perfFrames / this._perfSeconds);
+    const seconds = this._perfSeconds;
+    const fps = Math.round(this._perfFrames / seconds);
     this._perfSeconds = 0;
     this._perfFrames = 0;
     this.ui.setPerf(fps, this.bullets.activeCount);
+    this.autoQualityStep(fps, seconds);
+  }
+
+  /**
+   * Qualità automatica: dopo `autoQuality.seconds` di fila sotto
+   * `autoQuality.minFps` scende di un gradino (alta → media → bassa) e salva
+   * la scelta. Se il giocatore ha scelto la qualità a mano non la tocca.
+   */
+  autoQualityStep(fps, seconds) {
+    if (this.qualityPinned || this.quality === 'low') {
+      this.lowFpsSeconds = 0;
+      return;
+    }
+    if (fps >= CONFIG.graphics.autoQuality.minFps) {
+      this.lowFpsSeconds = 0;
+      return;
+    }
+    this.lowFpsSeconds += seconds;
+    if (this.lowFpsSeconds < CONFIG.graphics.autoQuality.seconds) return;
+    this.lowFpsSeconds = 0;
+    this.setQuality(this.quality === 'high' ? 'medium' : 'low', { auto: true });
   }
 
   update(dt) {
@@ -547,6 +574,15 @@ export class Game {
     );
   }
 
+  /** Vibrazione breve sui colpi importanti; ignorata se il browser non la supporta. */
+  vibrate(pattern) {
+    try {
+      globalThis.navigator?.vibrate?.(pattern);
+    } catch {
+      /* vibrazione negata o non disponibile: il gioco continua */
+    }
+  }
+
   /**
    * Danno alla folla (barili travolti, nemici, slam): 1 soldato per unità.
    * `cause` è chi ha fatto il danno, e finisce nel game over.
@@ -575,6 +611,10 @@ export class Game {
     this.countLoss(cause, before);
     this.ui.setCount(this.crowd.count);
     this.audio.play(cause === 'boss' ? 'slam' : 'damage');
+    // Se il colpo uccide la folla, la vibrazione di sconfitta basta.
+    if (this.crowd.count > 0 && (cause === 'barile' || cause === 'boss')) {
+      this.vibrate(cause === 'boss' ? 70 : 35);
+    }
 
     const popupY = position ? 2.4 : this.crowd.label.position.y + 0.8;
     this.effects.popup(label ?? `-${formatCompact(amount)}`, x, popupY, z, {
@@ -700,6 +740,7 @@ export class Game {
     this.ui.setBoost(false);
     this.boostNotice = 0;
     this.audio.play('defeat');
+    this.vibrate([60, 50, 120]);
     // Il record dei punti si aggiorna qui: la run è finita.
     this.updateBestScore();
     this.ui.setDefeat({
@@ -859,8 +900,15 @@ export class Game {
    * Cambia la qualità grafica dalle opzioni: resta salvata per le partite
    * dopo e si applica subito, senza ricaricare la pagina.
    */
-  setQuality(quality) {
+  setQuality(quality, { auto = false } = {}) {
     if (!(quality in CONFIG.graphics.pixelRatio)) return this.quality;
+    // La scelta del giocatore ha sempre la precedenza sulla discesa automatica
+    // e resta salvata anche dopo una ricarica.
+    if (!auto) {
+      this.qualityPinned = true;
+      writeQualityPinned(true);
+    }
+    this.lowFpsSeconds = 0;
     this.quality = quality;
     writeQuality(quality);
     this.applyPixelRatio();

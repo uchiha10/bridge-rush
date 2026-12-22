@@ -11,9 +11,13 @@ import {
   clearRun,
   compactStack,
   readLastError,
+  readQuality,
+  readQualityPinned,
   readRun,
   shortenPaths,
   writeLastError,
+  writeQuality,
+  writeQualityPinned,
   writeRun,
 } from '../docs/src/storage.js';
 
@@ -142,6 +146,27 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     );
 
     expect(readRun().lost).toEqual({ barile: 7, orda: 0, boss: 0, pannello: 0, patto: 0, crollo: 0 });
+  });
+});
+
+describe('qualità grafica salvata', () => {
+  test('senza preferenze la qualità è alta e non bloccata', () => {
+    expect(readQuality()).toBe('high');
+    expect(readQualityPinned()).toBe(false);
+  });
+
+  test('scritta e riletta resta quella scelta; i valori estranei si scartano', () => {
+    writeQuality('medium');
+    expect(readQuality()).toBe('medium');
+    writeQuality('bassissima');
+    expect(readQuality()).toBe('medium');
+  });
+
+  test('la scelta manuale resta salvata anche dopo una ricarica', () => {
+    writeQualityPinned(true);
+    expect(readQualityPinned()).toBe(true);
+    writeQualityPinned(false);
+    expect(readQualityPinned()).toBe(false);
   });
 });
 

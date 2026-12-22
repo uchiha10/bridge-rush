@@ -22,6 +22,12 @@ export const CONFIG = {
     // più cara da disegnare. La scelta è una preferenza salvata (storage.js),
     // quindi vale anche nei livelli successivi e alla partita dopo.
     pixelRatio: { low: 1, medium: 1.5, high: 2 },
+    // Qualità automatica: se gli fps restano sotto `minFps` per `seconds`
+    // secondi di fila, il gioco scende di un gradino (alta → media → bassa) e
+    // lo salva. Una scelta manuale nelle Opzioni blocca la discesa (e resta
+    // salvata dopo una ricarica), così il gioco non combatte con chi vuole una
+    // qualità più alta.
+    autoQuality: { minFps: 32, seconds: 3 },
 
     // Colori della scena notturna. Stanno qui perché mondo (world.js),
     // santuario (shrine.js) e boss (boss.js) li leggono dallo stesso posto.
