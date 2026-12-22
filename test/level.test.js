@@ -220,6 +220,46 @@ describe('Corridore: solo dal livello 2', () => {
   });
 });
 
+describe('Esplosivo: solo dal livello 2', () => {
+  const originalRandom = Math.random;
+  const withSeed = (seed, fn) => {
+    Math.random = mulberry32(seed);
+    try {
+      return fn();
+    } finally {
+      Math.random = originalRandom;
+    }
+  };
+
+  test('il livello 1 non schiera esplosivi', () => {
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const level = withSeed(seed, () => makeLevel(1, 1));
+      for (const horde of level.hordes) {
+        expect(horde.explosiveCount).toBe(0);
+        expect(horde.enemies.some((enemy) => enemy.explosive)).toBe(false);
+      }
+      level.dispose();
+    }
+  });
+
+  test('dal livello 2 ogni orda ha un esplosivo, distinto dal Corridore', () => {
+    for (const number of [2, 5]) {
+      const level = withSeed(1, () => makeLevel(number, 1));
+      expect(level.hordes.length).toBeGreaterThan(0);
+      for (const horde of level.hordes) {
+        expect(horde.explosiveCount).toBe(CONFIG.enemies.explosivePerHorde);
+        const bombs = horde.enemies.filter((enemy) => enemy.explosive);
+        expect(bombs).toHaveLength(CONFIG.enemies.explosivePerHorde);
+        for (const bomb of bombs) {
+          expect(bomb.runner).toBe(false);
+          expect(bomb.speed).toBe(CONFIG.enemies.explosiveSpeed);
+        }
+      }
+      level.dispose();
+    }
+  });
+});
+
 describe('Livello 1: Perforanti e Schegge restano fuori', () => {
   const originalRandom = Math.random;
   const withSeed = (seed, fn) => {

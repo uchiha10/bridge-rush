@@ -20,6 +20,13 @@ del ponte (`enemies.runnerFromSide`), alternando il lato a ogni orda, quindi il
 fuoco frontale lo copre solo negli ultimi metri. Se arriva alla folla porta via `enemies.runnerLoss` soldati (3)
 invece di uno: va abbattuto subito, spostando la folla sulla sua colonna. Il
 livello 1 non ha corridori e resta identico.
+Dal livello 2 ogni orda ha anche un Esplosivo: nemico viola con miccia, più
+lento degli altri (`enemies.explosiveSpeed`), che si ferma a
+`explosiveTriggerDistance` e accende un cerchio arancione a terra. Dopo
+`explosiveFuseSeconds` scoppia e toglie `explosiveDamageFraction` della folla
+se il centro è ancora dentro `explosiveRadius`; si può abbattere prima dello
+scoppio (un colpo, `explosiveHits`) e chi esce dal cerchio non perde nulla.
+Il livello 1 resta senza esplosivi.
 
 - Formato verticale 9:16, controlli touch o mouse (trascina per spostare la folla) e
   frecce / A-D sulla tastiera.

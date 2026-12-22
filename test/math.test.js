@@ -19,6 +19,8 @@ import {
   crowdDps,
   fireDamage,
   firePower,
+  explosiveContactTime,
+  explosiveLoss,
   hordeCapacity,
   hordeContactTime,
   hordeKillsPerShot,
@@ -449,6 +451,21 @@ describe('hordeKillsPerShot e combatPower', () => {
       hordeCapacity(40, stats, runnerTime) / CONFIG.enemies.runnerHits,
       10
     );
+  });
+
+  test('l’Esplosivo ha avvicinamento più miccia e danno ad area', () => {
+    const { activationDistance, explosiveTriggerDistance, explosiveFuseSeconds } = CONFIG.enemies;
+    const travel = activationDistance - explosiveTriggerDistance;
+    const time = explosiveContactTime(7.2);
+
+    expect(time).toBeCloseTo(
+      travel / (7.2 + CONFIG.enemies.explosiveSpeed) + explosiveFuseSeconds,
+      10
+    );
+    expect(time).toBeGreaterThan(explosiveFuseSeconds);
+    expect(explosiveLoss(0)).toBe(0);
+    expect(explosiveLoss(40)).toBe(Math.ceil(40 * CONFIG.enemies.explosiveDamageFraction));
+    expect(explosiveLoss(1)).toBe(1);
   });
 
   test('combatPower conta le orde solo quanto sono un bisogno reale', () => {

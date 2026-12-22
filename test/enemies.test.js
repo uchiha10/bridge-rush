@@ -8,9 +8,10 @@
 import { describe, expect, test } from 'bun:test';
 import * as THREE from '../docs/vendor/three.module.js';
 import { Horde } from '../docs/src/enemies.js';
+import { explosiveLoss } from '../docs/src/balance.js';
 import { CONFIG } from '../docs/src/config.js';
 
-function makeHorde({ runners = 0, count = 5, z = 0, rng = () => 0.5 } = {}) {
+function makeHorde({ runners = 0, explosives = 0, count = 5, z = 0, rng = () => 0.5 } = {}) {
   const root = new THREE.Group();
   const horde = new Horde(root, {
     z,
@@ -19,6 +20,7 @@ function makeHorde({ runners = 0, count = 5, z = 0, rng = () => 0.5 } = {}) {
     spreadZ: CONFIG.enemies.spreadZ,
     rng,
     runners,
+    explosives,
   });
   return { horde, root };
 }
@@ -136,5 +138,99 @@ describe('Corridore: nemico veloce con una priorità', () => {
     const grunt = hit(false);
     expect(grunt.target.alive).toBe(false);
     expect(grunt.hits).toEqual([{ amount: 1, label: '-1', cause: 'orda' }]);
+  });
+});
+
+describe('Esplosivo: avviso a terra e danno ad area', () => {
+  const game = (hits) => ({
+    damageCrowd(amount, position, label, cause) {
+      hits.push({ amount, label, cause });
+    },
+  });
+
+  test('è un terzo tipo, con corpo e cerchio d’avviso propri', () => {
+    const { horde, root } = makeHorde({ runners: 1, explosives: 1, count: 4 });
+    const [runner, bomb, ...grunts] = horde.enemies;
+
+    expect(horde.runnerCount).toBe(1);
+    expect(horde.explosiveCount).toBe(1);
+    expect(runner.runner).toBe(true);
+    expect(runner.explosive).toBe(false);
+    expect(bomb.explosive).toBe(true);
+    expect(bomb.runner).toBe(false);
+    expect(bomb.speed).toBe(CONFIG.enemies.explosiveSpeed);
+    expect(bomb.hits).toBe(CONFIG.enemies.explosiveHits);
+    expect(bomb.contactLoss).toBe(0);
+    expect(bomb.fusing).toBe(false);
+    for (const grunt of grunts) {
+      expect(grunt.explosive).toBe(false);
+      expect(grunt.runner).toBe(false);
+    }
+
+    expect(horde.explosiveViews).toHaveLength(1);
+    expect(horde.explosiveViews[0].group.children).toHaveLength(1);
+    expect(horde.explosiveViews[0].warning.children).toHaveLength(2);
+    expect(horde.explosiveViews[0].warning.visible).toBe(false);
+    // Due istanze comuni + corpo del Corridore + corpo e cerchio dell'Esplosivo.
+    expect(root.children).toHaveLength(5);
+  });
+
+  test('accende il cerchio, poi scoppia e toglie explosiveLoss', () => {
+    const { horde } = makeHorde({ explosives: 1, count: 1 });
+    const bomb = horde.enemies[0];
+    bomb.x = bomb.target.x = 0;
+    bomb.z = bomb.target.z = 5;
+    horde.activated = true;
+    const crowd = { position: { x: 0, z: 0 }, radius: 1, count: 40 };
+    const hits = [];
+
+    horde.update(0.1, 0, crowd, game(hits));
+    expect(bomb.fusing).toBe(true);
+    expect(bomb.fuseTimer).toBeGreaterThan(0);
+    expect(horde.explosiveViews[0].warning.visible).toBe(true);
+    expect(hits).toEqual([]);
+
+    crowd.position.z = bomb.z - 1;
+    horde.update(CONFIG.enemies.explosiveFuseSeconds + 0.01, 0.5, crowd, game(hits));
+
+    expect(bomb.exploded).toBe(true);
+    expect(bomb.alive).toBe(false);
+    expect(horde.explosiveViews[0].warning.visible).toBe(false);
+    const lost = explosiveLoss(crowd.count);
+    expect(hits).toEqual([
+      { amount: lost, label: `-${lost}`, cause: 'orda' },
+    ]);
+  });
+
+  test('fuori dal cerchio non toglie nulla e abbatterlo ferma lo scoppio', () => {
+    const { horde } = makeHorde({ explosives: 1, count: 1 });
+    const bomb = horde.enemies[0];
+    bomb.x = bomb.target.x = 0;
+    bomb.z = bomb.target.z = 5;
+    horde.activated = true;
+    const crowd = { position: { x: 0, z: 0 }, radius: 1, count: 40 };
+    const hits = [];
+
+    horde.update(0.1, 0, crowd, game(hits));
+    // La folla esce dal raggio prima dello scoppio: nessun danno.
+    crowd.position.z = bomb.z + CONFIG.enemies.explosiveRadius + 1;
+    horde.update(CONFIG.enemies.explosiveFuseSeconds + 0.01, 0.5, crowd, game(hits));
+    expect(bomb.exploded).toBe(true);
+    expect(hits).toEqual([]);
+
+    const second = makeHorde({ explosives: 1, count: 1 });
+    const secondBomb = second.horde.enemies[0];
+    secondBomb.x = secondBomb.target.x = 0;
+    secondBomb.z = secondBomb.target.z = 5;
+    second.horde.activated = true;
+    second.horde.update(0.1, 0, crowd, game(hits));
+    expect(secondBomb.fusing).toBe(true);
+
+    secondBomb.target.hit(1);
+    expect(secondBomb.alive).toBe(false);
+    second.horde.update(CONFIG.enemies.explosiveFuseSeconds + 0.01, 0.5, crowd, game(hits));
+    expect(secondBomb.exploded).toBe(false);
+    expect(second.horde.explosiveViews[0].warning.visible).toBe(false);
+    expect(hits).toEqual([]);
   });
 });

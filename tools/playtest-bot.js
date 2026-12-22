@@ -10,8 +10,9 @@
  *
  * Il bot è dichiarato, non bravo: sceglie il lato migliore del pannello (con
  * `--crash` quello più lontano dalle linee di tiro dei barili), schiva le
- * corsie dello slam e quelle che crollano, passa al centro dei santuari e si
- * sposta sulla colonna del Corridore quando è vicino, perché è la priorità.
+ * corsie dello slam, quelle che crollano e i cerchi d'avviso degli Esplosivi,
+ * passa al centro dei santuari e si sposta sulla colonna del Corridore quando
+ * è vicino, perché è la priorità.
  * `--crash` lo fa puntare al barile più vicino solo negli ultimi metri: prima
  * resta fuori dalla linea di tiro (su tutto il raggio dei proiettili),
  * altrimenti il fuoco lo abbatte prima del contatto. `Math.random` è quello
@@ -106,6 +107,26 @@ function runnerAhead(z) {
   return best?.enemy ?? null;
 }
 
+/** X dell'Esplosivo in avviso che può ancora prendere la folla, o null. */
+function explosiveDangerX(z) {
+  const radius = CONFIG.enemies.explosiveRadius;
+  const speed = game.speed ?? CONFIG.movement.maxSpeed;
+  // Oltre questa distanza la folla non fa in tempo ad arrivare nel cerchio
+  // prima dello scoppio.
+  const horizon = radius + speed * CONFIG.enemies.explosiveFuseSeconds;
+  let danger = null;
+  for (const horde of game.level.hordes) {
+    for (const enemy of horde.enemies) {
+      if (!enemy.alive || !enemy.explosive || !enemy.fusing) continue;
+      const ahead = enemy.z - z;
+      // Cerchio a terra: pericoloso finché la folla non lo ha superato.
+      if (ahead > horizon || ahead < -radius) continue;
+      if (!danger || Math.abs(ahead) < Math.abs(danger.z - z)) danger = enemy;
+    }
+  }
+  return danger?.x ?? null;
+}
+
 /** Da che parte del ponte va la folla in questo frame. */
 function steer() {
   const z = game.crowd.position.z;
@@ -119,6 +140,11 @@ function steer() {
     (c) => c.state !== 'idle' && z < c.z + c.length / 2 + 1
   );
   const collapseX = collapsing.map((c) => c.laneX);
+
+  // Esplosivo in avviso: si esce dal suo cerchio a terra, anche se c'è un
+  // altro bersaglio in linea.
+  const blastX = explosiveDangerX(z);
+  if (blastX !== null) return farFrom(LANES, [...collapseX, blastX]);
 
   // Barili vivi davanti. In modalità normale guarda 12 metri; con `--crash`
   // conta anche oltre il raggio dei proiettili, così la folla esce dalla linea
@@ -217,6 +243,11 @@ for (let played = 0; played < levels; played += 1) {
   record.time = frames * DT;
   record.fight = record.boss ? Math.max(0, frames * DT - record.boss.at) : 0;
   record.barrels = game.level.barrels.length;
+  record.explosives = game.level.hordes.reduce((sum, horde) => sum + horde.explosiveCount, 0);
+  record.explosions = game.level.hordes.reduce(
+    (sum, horde) => sum + horde.enemies.filter((enemy) => enemy.explosive && enemy.exploded).length,
+    0
+  );
   record.patterns = [...game.level.patternIds];
   record.result =
     game.state === 'bossDefeated' ? 'vinto' : game.state === 'defeat' ? 'perso' : 'tempo';
@@ -289,9 +320,12 @@ const hordeLosses = rows.reduce((sum, row) => sum + (row.loss.orda ?? 0), 0);
 const collapseLosses = rows.reduce((sum, row) => sum + (row.loss.crollo ?? 0), 0);
 const barrelsHit = rows.reduce((sum, row) => sum + row.contacts.length, 0);
 const barrelsTotal = rows.reduce((sum, row) => sum + row.barrels, 0);
+const explosions = rows.reduce((sum, row) => sum + row.explosions, 0);
+const explosives = rows.reduce((sum, row) => sum + row.explosives, 0);
 console.log(
   `\nBarili travolti: ${barrelLosses} soldati persi · barili: ${barrelsHit}/${barrelsTotal}` +
-    ` · orde: ${hordeLosses} · crolli: ${collapseLosses} · livelli persi: ${defeated}/${rows.length}`
+    ` · orde: ${hordeLosses} · crolli: ${collapseLosses} · esplosivi: ${explosions}/${explosives}` +
+    ` · livelli persi: ${defeated}/${rows.length}`
 );
 
 const patternCounts = new Map();

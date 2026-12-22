@@ -512,6 +512,9 @@ export class Level {
       runners: this.number >= cfg.runnerFromLevel ? cfg.runnerPerHorde : 0,
       // Il primo corridore di ogni orda alterna il lato, senza estrarre numeri.
       runnerSide: this.hordes.length % 2 === 0 ? -1 : 1,
+      // Esplosivo: dal livello 2, uno per orda. Il livello 1 resta senza e
+      // non consuma nessun numero casuale in più.
+      explosives: this.number >= cfg.explosiveFromLevel ? cfg.explosivePerHorde : 0,
     });
 
     this.hordes.push(horde);

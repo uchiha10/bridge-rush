@@ -40,9 +40,13 @@
  *    così lo "0" è un dato. Il Corridore chiude più in fretta (`runnerSpeed`),
  *    chiede `runnerHits` colpi e arriva di lato (`runnerFromSide`): il
  *    modello gli conta solo la quota `runnerSideExposure` del tempo di
- *    avvicinamento (`runnerContactTime`). Nella scelta delle reliquie il loro
- *    valore conta solo per la quota di orde che rischia davvero di non essere
- *    fermata (`hordeNeed`);
+ *    avvicinamento (`runnerContactTime`). L'Esplosivo si ferma a
+ *    `explosiveTriggerDistance` e accende un cerchio a terra per
+ *    `explosiveFuseSeconds`: la finestra di fuoco è avvicinamento più miccia
+ *    (`explosiveContactTime`). Se sopravvive scoppia e toglie
+ *    `explosiveLoss` soldati (frazione della folla), come nel gioco. Nella
+ *    scelta delle reliquie il loro valore conta solo per la quota di orde che
+ *    rischia davvero di non essere fermata (`hordeNeed`);
  *  - durante lo scontro `bossDodge` è la frazione di attacchi schivati: ogni
  *    colpo toglie `damageFraction` della folla, quindi il DPS cala mentre il
  *    boss è ancora in piedi.
@@ -80,6 +84,8 @@ import {
   crowdDps,
   fireDamage,
   firePower,
+  explosiveContactTime,
+  explosiveLoss,
   hordeCapacity,
   hordeContactTime,
   hordeShortfall,
@@ -188,6 +194,7 @@ function buildLayout(level, power) {
       z: horde.z,
       count: horde.enemies.length,
       runners: horde.runnerCount,
+      explosives: horde.explosiveCount,
     });
   }
 
@@ -221,19 +228,31 @@ const clampCrowd = (value) =>
 function hordeNeed(events, crowd, runStats, speed) {
   const contact = hordeContactTime(speed, CONFIG.enemies.speed);
   const runnerContact = runnerContactTime(speed);
+  const explosiveContact = explosiveContactTime(speed);
   const capacity = hordeCapacity(crowd, runStats, contact);
   const runnerCapacity = hordeCapacity(crowd, runStats, runnerContact, CONFIG.enemies.runnerHits);
+  const explosiveCapacity = hordeCapacity(
+    crowd,
+    runStats,
+    explosiveContact,
+    CONFIG.enemies.explosiveHits
+  );
   let enemies = 0;
   let shortfall = 0;
 
   for (const event of events) {
     if (event.kind !== 'horde' || event.count <= 0) continue;
     const runners = Math.min(event.count, Math.max(0, event.runners ?? 0));
-    const grunts = event.count - runners;
+    const explosives = Math.min(
+      event.count - runners,
+      Math.max(0, event.explosives ?? 0)
+    );
+    const grunts = event.count - runners - explosives;
     enemies += event.count;
     shortfall +=
       hordeShortfall(capacity, grunts) * grunts +
-      hordeShortfall(runnerCapacity, runners) * runners;
+      hordeShortfall(runnerCapacity, runners) * runners +
+      hordeShortfall(explosiveCapacity, explosives) * explosives;
   }
 
   return enemies > 0 ? shortfall / enemies : 0;
@@ -623,22 +642,46 @@ for (let level = 1; level <= levels; level += 1) {
       }
 
       // Orda: capacità di fuoco nel tempo di avvicinamento dall'attivazione.
-      // I nemici normali hanno 1 HP, i corridori `runnerHits`, e ogni proiettile
-      // abbatte fino a `hordeKillsPerShot` nemici (Perforanti e Schegge
-      // compresi), quindi i superstiti sono quelli che la folla non fa in tempo
-      // a colpire. I corridori hanno una finestra più corta (`runnerSpeed`) e,
-      // se arrivano, tolgono più soldati (`runnerLoss`).
+      // I nemici normali hanno 1 HP, i corridori `runnerHits`, gli esplosivi
+      // `explosiveHits`; ogni proiettile abbatte fino a `hordeKillsPerShot`
+      // nemici (Perforanti e Schegge compresi), quindi i superstiti sono quelli
+      // che la folla non fa in tempo a colpire. I corridori hanno una finestra
+      // più corta (`runnerSpeed`) e, se arrivano, tolgono più soldati
+      // (`runnerLoss`). Gli esplosivi hanno avvicinamento più miccia
+      // (`explosiveContactTime`) e se arrivano allo scoppio tolgono una
+      // frazione di folla (`explosiveLoss`).
       const runners = Math.min(event.count, Math.max(0, event.runners ?? 0));
-      const grunts = event.count - runners;
+      const explosives = Math.min(
+        event.count - runners,
+        Math.max(0, event.explosives ?? 0)
+      );
+      const grunts = event.count - runners - explosives;
       const contact = hordeContactTime(speed, CONFIG.enemies.speed);
       const runnerContact = runnerContactTime(speed);
+      const explosiveContact = explosiveContactTime(speed);
       const gruntCapacity = hordeCapacity(crowd, local, contact);
       const runnerCapacity = hordeCapacity(crowd, local, runnerContact, CONFIG.enemies.runnerHits);
+      const explosiveCapacity = hordeCapacity(
+        crowd,
+        local,
+        explosiveContact,
+        CONFIG.enemies.explosiveHits
+      );
       const gruntSurvivors = Math.max(0, grunts - gruntCapacity);
       const runnerSurvivors = Math.max(0, runners - runnerCapacity);
+      const explosiveSurvivors = Math.max(0, explosives - explosiveCapacity);
       if (grunts > 0) hordeMargin = Math.min(hordeMargin, gruntCapacity / grunts);
       if (runners > 0) hordeMargin = Math.min(hordeMargin, runnerCapacity / runners);
-      const lost = gruntSurvivors + runnerSurvivors * CONFIG.enemies.runnerLoss;
+      if (explosives > 0) {
+        hordeMargin = Math.min(hordeMargin, explosiveCapacity / explosives);
+      }
+      let lost = gruntSurvivors + runnerSurvivors * CONFIG.enemies.runnerLoss;
+      let left = Math.max(1, crowd - lost);
+      for (let i = 0; i < explosiveSurvivors; i += 1) {
+        const hit = explosiveLoss(left);
+        lost += hit;
+        left = Math.max(1, left - hit);
+      }
       crowd = Math.max(1, crowd - lost);
       losses.horde += lost;
     }

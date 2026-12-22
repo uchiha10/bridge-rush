@@ -432,6 +432,19 @@ export const CONFIG = {
     // nella linea di fuoco: è solo del modello (balance-sim, relic-curve), non del gioco.
     runnerSideExposure: 0.01,
     runnerLoss: 3,
+    // Esplosivo: nemico lento e grosso che si ferma a distanza, accende un
+    // cerchio a terra e dopo la miccia esplode colpendo la folla nel raggio.
+    // Dal livello 2, uno per orda (prende il posto di un nemico normale, senza
+    // estrarre altri numeri casuali). Si può abbattere prima dello scoppio:
+    // l'avviso a terra serve a scegliere se spararlo o uscire dal cerchio.
+    explosiveFromLevel: 2,
+    explosivePerHorde: 1,
+    explosiveSpeed: 2.5,
+    explosiveHits: 1,
+    explosiveTriggerDistance: 7,
+    explosiveFuseSeconds: 1.1,
+    explosiveRadius: 3.4,
+    explosiveDamageFraction: 0.15,
   },
 
   /* ------------------------------------------------------------------ */

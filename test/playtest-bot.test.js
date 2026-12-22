@@ -65,6 +65,16 @@ describe('playtest-bot: giro headless', () => {
     expect(used.length).toBeGreaterThan(0);
     for (const id of used) expect(ids.has(id)).toBe(true);
   });
+
+  test('conta gli Esplosivi e gli scoppi senza numeri rotti', () => {
+    const summary = out.match(/esplosivi: (\d+)\/(\d+)/);
+    expect(summary).not.toBeNull();
+    const exploded = Number(summary[1]);
+    const total = Number(summary[2]);
+    expect(total).toBeGreaterThan(0);
+    expect(exploded).toBeGreaterThanOrEqual(0);
+    expect(exploded).toBeLessThanOrEqual(total);
+  });
 });
 
 describe('playtest-bot: barili travolti', () => {

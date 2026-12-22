@@ -136,6 +136,20 @@ export function runnerContactTime(
 }
 
 /**
+ * Secondi di fuoco utili contro l'Esplosivo: il tempo per avvicinarsi fino a
+ * `explosiveTriggerDistance` (dove si ferma), più la miccia durante la quale
+ * resta fermo e colpibile. Se lo si abbatte in questa finestra non esplode.
+ */
+export function explosiveContactTime(
+  levelSpeed,
+  enemySpeed = CONFIG.enemies.explosiveSpeed
+) {
+  const { activationDistance, explosiveTriggerDistance, explosiveFuseSeconds } = CONFIG.enemies;
+  const travel = Math.max(0, activationDistance - explosiveTriggerDistance);
+  return travel / Math.max(1e-6, levelSpeed + enemySpeed) + explosiveFuseSeconds;
+}
+
+/**
  * Nemici di un gruppo che il fuoco può abbattere in `contact` secondi:
  * colpi al secondo × tempo di contatto × nemici per colpo (Perforanti e
  * Schegge compresi), diviso per i colpi necessari a ogni nemico (`hits`, 1
@@ -338,6 +352,16 @@ export function trampleLoss(count, ratio, level = 1) {
 export function collapseLoss(count) {
   if (!(count > 0)) return 0;
   return Math.max(1, Math.ceil(count * CONFIG.collapses.lossFraction));
+}
+
+/**
+ * Soldati persi dall'esplosione di un Esplosivo: frazione fissa della folla
+ * (`explosiveDamageFraction`), mai meno di 1. Chi è fuori dal cerchio non
+ * perde nulla, quindi il danno premia chi schiva o abbatte in tempo.
+ */
+export function explosiveLoss(count) {
+  if (!(count > 0)) return 0;
+  return Math.max(1, Math.ceil(count * CONFIG.enemies.explosiveDamageFraction));
 }
 
 /** Quanti tratti di corsia crollano in un livello: due dal livello 2, uno in più ogni tre. */
