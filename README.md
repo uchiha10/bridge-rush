@@ -55,6 +55,12 @@ layout, ostacoli, numeri e difficolta` non dipendono dal bioma.
   sconfitto il checkpoint dice che il livello è vinto: chi chiude la scheda sulla vittoria,
   riaprendo la ritrova (il menu dice "Vittoria · Lv N"), con "Avanti" che porta al livello
   dopo, e non rifà lo scontro con lo stesso boss.
+- Ogni livello vinto dà da 1 a 3 stelle: 3 senza perdite nel livello, 2 con perdite
+  entro il 25% dei soldati visti (vivi + persi), 1 altrimenti. Si tiene il massimo per
+  livello (`bridgeRush.levels` in `localStorage`). Dal menu "Livelli" si vedono le stelle
+  e si rigiocano i livelli già vinti: si riparte da lì con la folla e le reliquie di inizio
+  livello di quando lo si è vinto. Un record vecchio senza stelle sblocca i livelli già
+  superati.
 - I barili corazzati non si colpiscono da lontano (`barrels.armorDistance`): la corazza si
   apre solo negli ultimi secondi, quindi vanno schivati o finiti in fretta. Ogni tanto uno
   sbarramento ne mette due affiancati sullo stesso lato (metà ponte chiuso). Un simbolo
@@ -165,7 +171,7 @@ repo resta libera per script e build future.
 | `docs/src/panels.js`, `docs/src/barrels.js`, `docs/src/effects.js` | Pannelli matematici, barili, particelle |
 | `docs/src/relics.js`, `docs/src/shrine.js` | Catalogo delle reliquie roguelike e santuari con tre scelte |
 | `docs/src/config.js`, `docs/src/balance.js` | Parametri di gioco e bilanciamento |
-| `docs/src/audio.js`, `docs/src/storage.js` | Effetti sonori procedurali, record e preferenza audio |
+| `docs/src/audio.js`, `docs/src/storage.js` | Effetti sonori procedurali, record, stelle dei livelli e preferenze |
 | `server.js` | Server statico locale su `docs/` |
 | `tools/relic-curve.js` | Simulazione ripetibile della curva delle reliquie (`bun tools/relic-curve.js`) |
 | `tools/balance-sim.js` | Simulazione con orde e schivate, delta per livello (`bun tools/balance-sim.js`) |

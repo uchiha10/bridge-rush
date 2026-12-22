@@ -5,9 +5,11 @@
  * davvero. Un id rinominato non viene inventato, quindi il test fallisce invece
  * di coprire il vuoto (l'HUD troverebbe `null` nel browser).
  *
- * `tools/dom-stub.js` non serve qui: quello dà un `document` senza pagina (solo
- * `createElement`, per il generatore di livelli). Qui la pagina è il punto.
+ * La pagina vera è il punto. `tools/dom-stub.js` resta come DOM di riserva
+ * dopo i test: i file dei Game e dei livelli usano `document.createElement` e
+ * non devono restare senza `document` quando questa pagina finta viene tolta.
  */
+import '../tools/dom-stub.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UI } from '../docs/src/ui.js';
@@ -93,9 +95,9 @@ function createDocument() {
 const previousDocument = globalThis.document;
 
 /** UI nuova: ogni test parte da una pagina fresca (elementi tutti nuovi). */
-export function newUI() {
+export function newUI(options = {}) {
   globalThis.document = createDocument();
-  return new UI({});
+  return new UI(options);
 }
 
 /** Rimette a posto il `document` di prima della pagina finta. */

@@ -69,6 +69,7 @@
         <p class="record" id="record-line"></p>
         <button class="btn primary" id="btn-start" type="button">Tocca per iniziare</button>
         <button class="btn ghost" id="btn-resume" type="button" hidden>Riprendi la run</button>
+        <button class="btn ghost" id="btn-levels" type="button">Livelli</button>
         <button class="btn ghost" id="btn-options" type="button">⚙ Opzioni</button>
         <!-- Compare solo se la sessione prima si è rotta: l'errore salvato, da copiare -->
         <button class="btn ghost" id="btn-last-error" type="button" hidden>Ultimo errore</button>
@@ -99,6 +100,17 @@
         </div>
       </section>
 
+      <!-- Menu Livelli: i livelli già vinti si possono rigiocare, con le stelle -->
+      <section class="screen" data-screen="levels">
+        <div class="card">
+          <h2>Livelli</h2>
+          <p class="tagline">Scegli un livello già vinto per rigiocarlo.</p>
+          <p class="record" id="levels-total"></p>
+          <div class="level-grid" id="levels-grid"></div>
+          <button class="btn ghost" id="btn-levels-back" type="button">Torna al menu</button>
+        </div>
+      </section>
+
       <!-- Congedo: il browser di solito non lascia chiudere la scheda -->
       <section class="screen" data-screen="exit">
         <div class="card">
@@ -113,6 +125,7 @@
         <div class="card">
           <p class="eyebrow" id="victory-eyebrow">Livello 1 completato</p>
           <h2>Vittoria!</h2>
+          <div class="stars" id="victory-stars" aria-label="0 stelle su 3"></div>
           <div class="stats">
             <div class="stat">
               <div class="stat-value" id="victory-soldiers">0</div>
@@ -140,6 +153,7 @@
         <div class="card">
           <p class="eyebrow">Traguardo</p>
           <h2>Run completata</h2>
+          <div class="stars" id="final-stars" aria-label="0 stelle su 3"></div>
           <p class="tagline" id="final-note">Hai superato l'ultimo boss. La run finisce qui.</p>
           <div class="stats">
             <div class="stat">

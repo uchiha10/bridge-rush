@@ -586,6 +586,63 @@ body {
   box-shadow: 0 10px 26px rgba(2, 10, 25, 0.3);
 }
 
+/* Stelle del livello: vittoria, traguardo e caselle del menu Livelli. */
+.stars {
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+  text-shadow: 0 6px 18px rgba(245, 158, 11, 0.35);
+}
+
+/* ------------------------- Menu Livelli ------------------------- */
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.level-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 2px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.level-tile:active { transform: scale(0.95); }
+
+.level-tile-number {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-tile-stars {
+  font-size: 8.5px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #fbbf24;
+  white-space: nowrap;
+}
+
+.level-tile.locked {
+  opacity: 0.42;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: default;
+}
+
 /* ------------------------- Menu Opzioni ------------------------- */
 
 .option {

@@ -19,10 +19,13 @@ import {
   LOSS_CAUSES,
   clearRun,
   readBest,
+  readLevelLoadout,
+  readLevels,
   readQuality,
   readQualityPinned,
   readRun,
   writeBest,
+  writeLevelResult,
   writeQuality,
   writeQualityPinned,
   writeRun,
@@ -42,6 +45,7 @@ import {
   firePower,
   levelScore,
   overflowDamage,
+  starsForLevel,
   volleyInterval,
 } from './balance.js';
 import { clamp, formatCompact, lerp } from './utils.js';
@@ -136,6 +140,12 @@ export class Game {
     this.shotDamage = 0;
     // Record salvato in localStorage (vedi storage.js).
     this.best = readBest();
+    // Inizio del livello (folla e reliquie prima della partita nel livello) e
+    // stelle appena vinte: servono a salvare stelle e carico da rigiocare.
+    this.levelStartCrowd = CONFIG.crowd.startCount;
+    this.levelStartRelics = [];
+    this.levelStars = 0;
+    this.levelBestStars = 0;
 
     this._shotPoint = new THREE.Vector3();
     this._lookTarget = new THREE.Vector3();
@@ -680,6 +690,7 @@ export class Game {
     this.victoryTimer = 1.25;
     this.score += levelScore(this.levelNumber, this.crowd.count, this.relics.length);
     this.ui.setScore(this.score);
+    this.recordLevelWin();
     this.ui.setBossHp(0, this.level.boss.maxHp);
     // Sulla schermata di vittoria il gioco non aggiorna più i timer: il
     // cartellino del fuoco rapido va spento qui.
@@ -708,6 +719,8 @@ export class Game {
       score: this.score,
       // Del solo livello vinto, non della run (vedi countLoss).
       losses: this.levelLosses,
+      stars: this.levelStars,
+      bestStars: this.levelBestStars,
     });
     this.ui.showScreen('victory');
   }
@@ -724,6 +737,8 @@ export class Game {
       score: this.score,
       level: this.levelNumber,
       best: this.best.score ?? 0,
+      stars: this.levelStars,
+      bestStars: this.levelBestStars,
     });
     this.ui.showScreen('final');
   }
@@ -802,6 +817,11 @@ export class Game {
     this.createLevel(number);
     // Le perdite del livello cominciano da zero: quelle della run restano.
     this.levelLosses = createLosses();
+    // Carico di inizio livello (per rigiocarlo) e stelle del tentativo.
+    this.levelStartCrowd = startCount;
+    this.levelStartRelics = this.relics.map((relic) => relic.id);
+    this.levelStars = 0;
+    this.levelBestStars = 0;
 
     this.crowd.reset(startCount);
     this.bullets.reset();
@@ -848,6 +868,9 @@ export class Game {
     crowd = this.crowd.count,
     z = this.crowd.position.z,
     won = false,
+    startCrowd = this.levelStartCrowd,
+    startRelics = this.levelStartRelics,
+    stars = this.levelStars,
   } = {}) {
     writeRun({
       level,
@@ -859,8 +882,79 @@ export class Game {
       score: this.score,
       lost: this.losses,
       levelLost: this.levelLosses,
+      startCrowd,
+      startRelics,
+      stars,
       won,
     });
+  }
+
+  /**
+   * Vittoria di un livello: salva le stelle del tentativo (tenendo il massimo)
+   * e il carico di inizio livello, così il livello si può rigiocare dal menu.
+   */
+  recordLevelWin() {
+    const stars = starsForLevel(this.levelLosses, this.crowd.count);
+    const levels = writeLevelResult(this.levelNumber, stars, {
+      crowd: this.levelStartCrowd,
+      relics: this.levelStartRelics,
+    });
+    this.levelStars = stars;
+    this.levelBestStars = levels.stars[this.levelNumber] ?? stars;
+  }
+
+  /** Menu Livelli: sbloccati i livelli già vinti (o superati secondo il record). */
+  levelList() {
+    const { stars } = readLevels();
+    const bestLevel = this.best.level ?? 0;
+    const list = [];
+    for (let number = 1; number <= CONFIG.scoring.finalLevel; number += 1) {
+      const count = stars[number] ?? 0;
+      list.push({
+        number,
+        stars: count,
+        unlocked: count > 0 || number < bestLevel,
+      });
+    }
+    return list;
+  }
+
+  /** Apre la scelta livello dal menu principale. */
+  openLevels() {
+    if (this.state !== 'menu') return;
+    this.best = readBest();
+    this.ui.setLevels(this.levelList());
+    this.ui.showScreen('levels');
+  }
+
+  /** Dalla scelta livello al menu principale. */
+  closeLevels() {
+    this.state = 'menu';
+    this.ui.setResume(readRun());
+    this.ui.showScreen('menu');
+  }
+
+  /**
+   * Rigioca un livello già vinto: nuova run dal livello, con la folla e le
+   * reliquie con cui lo si era vinto (vedi readLevelLoadout). La vittoria
+   * aggiorna le stelle solo se fa meglio.
+   */
+  startSelectedLevel(level) {
+    const number = Math.floor(Number(level));
+    const entry = this.levelList().find((item) => item.number === number);
+    if (!entry?.unlocked) return false;
+
+    const loadout = readLevelLoadout(number);
+    clearRun();
+    this.resetRun();
+    for (const id of loadout?.relics ?? []) {
+      const relic = RELICS.find((item) => item.id === id);
+      if (!relic) continue;
+      applyRelic(this.run, relic);
+      this.relics.push(relic);
+    }
+    this.startLevel(number, loadout?.crowd ?? CONFIG.crowd.startCount);
+    return true;
   }
 
   /** Record dei punti: si salva a fine run, vittoria finale compresa. */
@@ -1024,6 +1118,11 @@ export class Game {
     // vede quando si vince sul posto (al posto della vetrina del menu).
     if (saved.won) {
       this.levelNumber = saved.level;
+      // Stelle del tentativo dal checkpoint; se mancano (checkpoint vecchio)
+      // valgono quelle migliori del livello.
+      const bestStars = readLevels().stars[saved.level] ?? 0;
+      this.levelStars = saved.stars || bestStars;
+      this.levelBestStars = bestStars;
       this.createLevel(saved.level);
       this.crowd.reset(saved.crowd);
       this.crowd.position.z = this.stopZ;
@@ -1047,6 +1146,10 @@ export class Game {
     }
 
     this.startLevel(saved.level, saved.crowd);
+    // Il carico di inizio livello resta quello di prima della ripresa, non la
+    // folla a metà ponte né le reliquie raccolte nel livello.
+    if (saved.startCrowd != null) this.levelStartCrowd = saved.startCrowd;
+    if (saved.startRelics != null) this.levelStartRelics = saved.startRelics;
     // La penalità di velocità dei pannelli a rischio resta quella salvata.
     this.levelSpeedMul = saved.slow;
 

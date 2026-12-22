@@ -20,6 +20,9 @@ const ui = new UI({
   onBackToMenu: () => game?.backToMenu(),
   onOptions: () => game?.openOptions(),
   onCloseOptions: () => game?.closeOptions(),
+  onLevels: () => game?.openLevels(),
+  onLevelsBack: () => game?.closeLevels(),
+  onSelectLevel: (level) => game?.startSelectedLevel(level),
 });
 
 try {

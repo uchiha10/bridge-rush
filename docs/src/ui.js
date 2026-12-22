@@ -2,7 +2,7 @@
  * ui.js — Interfaccia DOM: HUD di gioco, boss bar, menu, vittoria, game over.
  * Il 3D non tocca mai il DOM: il Game chiama questi metodi.
  */
-import { VERSION } from './config.js';
+import { CONFIG, VERSION } from './config.js';
 import { formatCompact } from './utils.js';
 
 /*
@@ -20,6 +20,13 @@ const PERF_HOT_FPS = 40;
 /** Secondi in cui l'effetto della reliquia toccata resta aperto. */
 const RELIC_TIP_MS = 6000;
 
+/** Stella piena e vuota: `★★☆` per due stelle su tre. */
+function starText(stars) {
+  const max = CONFIG.scoring.maxStars;
+  const filled = Math.min(max, Math.max(0, Math.floor(Number(stars) || 0)));
+  return '★'.repeat(filled) + '☆'.repeat(max - filled);
+}
+
 /** Moltiplicatore leggibile: 1,25 · 2,4 · 1.240. */
 function formatMultiplier(value) {
   const rounded = Math.round((Number.isFinite(value) ? value : 1) * 100) / 100;
@@ -27,7 +34,22 @@ function formatMultiplier(value) {
 }
 
 export class UI {
-  constructor({ onStart, onResume, onRetry, onNext, onNewRun, onToggleMute, onQuality, onExit, onBackToMenu, onOptions, onCloseOptions }) {
+  constructor({
+    onStart,
+    onResume,
+    onRetry,
+    onNext,
+    onNewRun,
+    onToggleMute,
+    onQuality,
+    onExit,
+    onBackToMenu,
+    onOptions,
+    onCloseOptions,
+    onLevels,
+    onLevelsBack,
+    onSelectLevel,
+  }) {
     this.overlay = document.getElementById('overlay');
     this.hud = document.getElementById('hud');
 
@@ -72,6 +94,12 @@ export class UI {
     this.resumeButton = document.getElementById('btn-resume');
     this.startButton = document.getElementById('btn-start');
     this.muteButton = document.getElementById('btn-mute');
+    // Menu Livelli: griglia dei livelli vinti da rigiocare.
+    this.levelsButton = document.getElementById('btn-levels');
+    this.levelsGrid = document.getElementById('levels-grid');
+    this.levelsTotal = document.getElementById('levels-total');
+    this.levelsBackButton = document.getElementById('btn-levels-back');
+    this.onSelectLevel = onSelectLevel;
 
     // Versione della build: una riga fissa nel menu, così sul telefono si vede
     // subito quale pubblicazione si sta guardando.
@@ -85,13 +113,14 @@ export class UI {
     this.optionsBackButton = document.getElementById('btn-options-back');
 
     this.victoryEyebrow = document.getElementById('victory-eyebrow');
-    // Punti della run e perdite del livello appena vinto: due righe sotto i
-    // tre numeri.
+    // Stelle del livello e punti della run; sotto, le perdite del livello.
+    this.victoryStars = document.getElementById('victory-stars');
     this.victoryScore = document.getElementById('victory-score');
     this.victoryLosses = document.getElementById('victory-losses');
 
     // Traguardo: la run è finita, con i punti di tutta la partita.
     this.finalNote = document.getElementById('final-note');
+    this.finalStars = document.getElementById('final-stars');
     this.finalScore = document.getElementById('final-score');
     this.finalBest = document.getElementById('final-best');
     this.newRunButton = document.getElementById('btn-new-run');
@@ -122,6 +151,8 @@ export class UI {
 
     document.getElementById('btn-options')?.addEventListener('click', () => onOptions?.());
     document.getElementById('btn-hud-options')?.addEventListener('click', () => onOptions?.());
+    this.levelsButton?.addEventListener('click', () => onLevels?.());
+    this.levelsBackButton?.addEventListener('click', () => onLevelsBack?.());
     this.optionsBackButton?.addEventListener('click', () => onCloseOptions?.());
     document.getElementById('btn-exit')?.addEventListener('click', () => onExit?.());
     document.getElementById('btn-reenter')?.addEventListener('click', () => onBackToMenu?.());
@@ -419,6 +450,47 @@ export class UI {
     }
   }
 
+  /**
+   * Menu Livelli: una casella per livello, con le stelle vinte. I livelli
+   * bloccati non rispondono al tocco; quelli sbloccati chiamano il Game.
+   */
+  setLevels(levels = []) {
+    if (!this.levelsGrid) return;
+    const maxStars = CONFIG.scoring.maxStars;
+    this.levelsGrid.replaceChildren();
+    let earned = 0;
+
+    for (const entry of levels) {
+      const number = Math.max(1, Math.floor(Number(entry?.number) || 0));
+      const stars = Math.min(maxStars, Math.max(0, Math.floor(Number(entry?.stars) || 0)));
+      const unlocked = Boolean(entry?.unlocked);
+      earned += stars;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `level-tile${unlocked ? '' : ' locked'}`;
+      button.disabled = !unlocked;
+      button.setAttribute(
+        'aria-label',
+        unlocked ? `Livello ${number}, ${stars} stelle su ${maxStars}` : `Livello ${number}, bloccato`
+      );
+
+      const label = document.createElement('span');
+      label.className = 'level-tile-number';
+      label.textContent = String(number);
+      const row = document.createElement('span');
+      row.className = 'level-tile-stars';
+      row.textContent = unlocked ? starText(stars) : '🔒';
+      button.append(label, row);
+      if (unlocked) button.addEventListener('click', () => this.onSelectLevel?.(number));
+      this.levelsGrid.append(button);
+    }
+
+    if (this.levelsTotal) {
+      this.levelsTotal.textContent = `${earned} / ${levels.length * maxStars} stelle`;
+    }
+  }
+
   /** Record del livello più alto raggiunto (0 = nessuna run ancora). */
   setRecord(best = {}) {
     const level = Math.max(0, Math.floor(best.level ?? 0));
@@ -445,12 +517,13 @@ export class UI {
 
   /* ---------------------------- fine livello --------------------------- */
 
-  setVictory({ level, soldiers, relics, score, losses }) {
+  setVictory({ level, soldiers, relics, score, losses, stars = 0, bestStars = stars }) {
     this.victoryEyebrow.textContent = `Livello ${level} completato`;
     this.victorySoldiers.textContent = String(soldiers);
     this.victoryLevel.textContent = String(level);
     this.victoryRelics.textContent = String(relics);
     this.victoryScore.textContent = `${formatCompact(score)} punti`;
+    this.setStarRow(this.victoryStars, stars, bestStars);
 
     // Perdite del livello appena vinto: solo le voci che hanno tolto soldati,
     // in una riga corta che su 320 px resta su una riga sola.
@@ -483,10 +556,21 @@ export class UI {
    * Traguardo: punti di tutta la run, livello raggiunto e record. Da qui si
    * riparte con "Nuova run".
    */
-  setFinal({ score, level, best }) {
+  setFinal({ score, level, best, stars = 0, bestStars = stars }) {
     this.finalNote.textContent = `Hai superato il boss del livello ${level}. La run finisce qui: i punti sono quelli di tutta la partita.`;
     this.finalScore.textContent = formatCompact(score);
     this.finalBest.textContent = formatCompact(best);
+    this.setStarRow(this.finalStars, stars, bestStars);
+  }
+
+  /** Riga di stelle (vittoria, traguardo), con il massimo se il tentativo era meglio. */
+  setStarRow(element, stars = 0, bestStars = stars) {
+    if (!element) return;
+    const max = CONFIG.scoring.maxStars;
+    const shown = Math.min(max, Math.max(0, Math.floor(Number(stars) || 0)));
+    element.textContent = starText(shown);
+    element.setAttribute('aria-label', `${shown} stelle su ${max}`);
+    element.title = bestStars > shown ? `Migliore: ${starText(bestStars)}` : '';
   }
 
   /**

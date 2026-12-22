@@ -67,6 +67,9 @@ describe('run salvata (checkpoint di inizio livello)', () => {
       score: 2400,
       lost,
       levelLost: { barile: 9, orda: 0, boss: 40, pannello: 0, patto: 0, crollo: 0 },
+      startCrowd: null,
+      startRelics: [],
+      stars: 0,
       won: true,
     });
 
@@ -74,6 +77,28 @@ describe('run salvata (checkpoint di inizio livello)', () => {
     memory.clear();
     writeRun({ level: 8, crowd: 42, won: 'sì' });
     expect(readRun().won).toBe(false);
+  });
+
+  test('la folla e le reliquie di inizio livello si salvano nel checkpoint', () => {
+    writeRun({ level: 3, crowd: 27, startCrowd: 14, startRelics: ['aegis', 'aegis'] });
+    expect(readRun()).toMatchObject({ startCrowd: 14, startRelics: ['aegis', 'aegis'] });
+
+    // Checkpoint vecchio senza i campi: restano vuoti (null), non zero.
+    memory.set('bridgeRush.run', JSON.stringify({ level: 3, crowd: 27 }));
+    expect(readRun().startCrowd).toBeNull();
+    expect(readRun().startRelics).toBeNull();
+    expect(readRun().stars).toBe(0);
+  });
+
+  test('le stelle del tentativo si salvano nel checkpoint', () => {
+    writeRun({ level: 3, crowd: 27, won: true, stars: 2 });
+    expect(readRun().stars).toBe(2);
+
+    // Valori impossibili: restano tra zero e il massimo.
+    writeRun({ level: 3, crowd: 27, won: true, stars: 9 });
+    expect(readRun().stars).toBe(CONFIG.scoring.maxStars);
+    memory.set('bridgeRush.run', JSON.stringify({ level: 3, crowd: 27, won: true, stars: -2 }));
+    expect(readRun().stars).toBe(0);
   });
 
   test('la penalità di velocità dei pannelli a rischio si salva', () => {

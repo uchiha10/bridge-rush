@@ -10,7 +10,7 @@ import '../tools/dom-stub.js';
 import { carriedCrowd } from '../docs/src/balance.js';
 import { Game } from '../docs/src/game.js';
 import { RELICS } from '../docs/src/relics.js';
-import { readRun, writeRun } from '../docs/src/storage.js';
+import { readLevelLoadout, readRun, writeRun } from '../docs/src/storage.js';
 
 const memory = new Map();
 globalThis.window.localStorage = {
@@ -113,6 +113,20 @@ describe('ripresa a metà ponte', () => {
     expect(resumed.crowd.position.z).toBeCloseTo(resumed.stopZ, 5);
     // Boss già caduto e sparito, come alla fine dello scontro vero.
     expect(resumed.level.boss.group.visible).toBe(false);
+  });
+
+  test('il carico di inizio livello resta quello di prima della ripresa', () => {
+    const game = started();
+    // Una reliquia raccolta a metà livello non fa parte del carico di partenza.
+    game.acquireRelic(RELICS[0]);
+    play(game, 8);
+
+    const resumed = newGame();
+    expect(resumed.resume()).toBe(true);
+    resumed.crowd.setCount(40);
+    resumed.handleBossDefeated();
+
+    expect(readLevelLoadout(1)).toEqual({ crowd: 1, relics: [] });
   });
 
   test('gli ostacoli già superati non si riattivano', () => {

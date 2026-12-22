@@ -474,6 +474,23 @@ export function levelScore(level, soldiers, relics) {
   return soldiers * points.soldier + relics * points.relic + level * points.level;
 }
 
+/**
+ * Stelle di un livello vinto (1-3), dalle perdite del solo livello e dai
+ * soldati vivi alla fine (vedi CONFIG.scoring). `losses` è l'oggetto delle
+ * perdite per causa (`levelLosses`); le voci a zero o non numeriche non contano.
+ */
+export function starsForLevel(losses, soldiers) {
+  const { maxStars, twoStarLossShare } = CONFIG.scoring;
+  const lost = Object.values(losses ?? {}).reduce((sum, value) => {
+    const count = Number(value);
+    return sum + (Number.isFinite(count) && count > 0 ? count : 0);
+  }, 0);
+  if (lost <= 0) return maxStars;
+
+  const total = lost + Math.max(0, Number(soldiers) || 0);
+  return lost / total <= twoStarLossShare ? maxStars - 1 : 1;
+}
+
 export function bossHpForLevel(level, power, crowd, overflow = 1) {
   const hp = bossHp(power, crowd, overflow);
   if (level !== 1) return hp;

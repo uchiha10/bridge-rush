@@ -1,6 +1,6 @@
 /**
- * storage.js — Poche cose che sopravvivono alla sessione: record, mute,
- * qualità grafica e la run in corso.
+ * storage.js — Poche cose che sopravvivono alla sessione: record, stelle e
+ * carico dei livelli vinti, mute, qualità grafica e la run in corso.
  *
  * `localStorage` può non esserci (navigazione privata, iframe con restrizioni,
  * ambiente di test): ogni accesso è protetto e in caso di errore si torna ai
@@ -13,6 +13,7 @@ const MUTED_KEY = 'bridgeRush.muted';
 const QUALITY_KEY = 'bridgeRush.quality';
 const QUALITY_MANUAL_KEY = 'bridgeRush.qualityManual';
 const RUN_KEY = 'bridgeRush.run';
+const LEVELS_KEY = 'bridgeRush.levels';
 /** Cause di perdita che il riepilogo di fine run conta (vedi Game.countLoss). */
 export const LOSS_CAUSES = ['barile', 'orda', 'boss', 'pannello', 'patto', 'crollo'];
 const LAST_ERROR_KEY = 'bridgeRush.lastError';
@@ -84,6 +85,79 @@ export function writeBest(best) {
   );
 }
 
+/** Carico ripulito: folla tra 1 e maxCount, reliquie solo con id di testo. */
+function cleanLoadout(value) {
+  const crowd = Math.floor(Number(value?.crowd));
+  return {
+    crowd:
+      Number.isFinite(crowd) && crowd >= 1
+        ? Math.min(CONFIG.crowd.maxCount, crowd)
+        : CONFIG.crowd.startCount,
+    relics: Array.isArray(value?.relics)
+      ? value.relics.filter((id) => typeof id === 'string')
+      : [],
+  };
+}
+
+/**
+ * Stelle per livello e carico con cui si è vinto il livello (folla iniziale e
+ * reliquie di inizio livello): servono a rigiocare un livello già vinto con la
+ * stessa partenza. Dati assenti o rotti tornano vuoti, i livelli fuori dalla run
+ * e i valori impossibili si scartano.
+ */
+export function readLevels() {
+  const empty = { stars: {}, loadouts: {} };
+  try {
+    const raw = JSON.parse(read(LEVELS_KEY) ?? 'null');
+    if (!raw || typeof raw !== 'object') return empty;
+    const maxLevel = CONFIG.scoring.finalLevel;
+
+    for (const [key, value] of Object.entries(raw.stars && typeof raw.stars === 'object' ? raw.stars : {})) {
+      const level = Math.floor(Number(key));
+      const stars = Math.floor(Number(value));
+      if (!Number.isFinite(level) || level < 1 || level > maxLevel) continue;
+      if (!Number.isFinite(stars) || stars < 1) continue;
+      empty.stars[level] = Math.min(CONFIG.scoring.maxStars, stars);
+    }
+
+    for (const [key, value] of Object.entries(raw.loadouts && typeof raw.loadouts === 'object' ? raw.loadouts : {})) {
+      const level = Math.floor(Number(key));
+      if (!Number.isFinite(level) || level < 1 || level > maxLevel || !value || typeof value !== 'object') continue;
+      empty.loadouts[level] = cleanLoadout(value);
+    }
+    return empty;
+  } catch {
+    return empty;
+  }
+}
+
+/** Carico salvato per rigiocare il livello, oppure null se non c'è. */
+export function readLevelLoadout(level) {
+  const number = Math.floor(Number(level));
+  if (!Number.isFinite(number) || number < 1) return null;
+  return readLevels().loadouts[number] ?? null;
+}
+
+/**
+ * Registra la vittoria di un livello: tiene il massimo di stelle e aggiorna il
+ * carico per rigiocarlo. Restituisce i dati aggiornati (vedi readLevels).
+ */
+export function writeLevelResult(level, stars, loadout = null) {
+  const data = readLevels();
+  const number = Math.floor(Number(level));
+  const count = Math.floor(Number(stars));
+  if (!Number.isFinite(number) || number < 1 || number > CONFIG.scoring.finalLevel) return data;
+  if (!Number.isFinite(count) || count < 1) return data;
+
+  data.stars[number] = Math.max(
+    data.stars[number] ?? 0,
+    Math.min(CONFIG.scoring.maxStars, count)
+  );
+  if (loadout) data.loadouts[number] = cleanLoadout(loadout);
+  write(LEVELS_KEY, JSON.stringify(data));
+  return data;
+}
+
 /**
  * Perdite per causa salvate: solo numeri interi sopra zero, e solo le voci
  * note. Un salvataggio vecchio non le ha, quindi partono tutte da zero.
@@ -138,6 +212,19 @@ export function readRun() {
       : [];
     const savedZ = Number(raw.z);
     const shields = Number(raw.shield);
+    // Inizio del livello (folla e reliquie prima della partita nel livello):
+    // serve a salvare il carico del livello vinto anche dopo una ripresa.
+    // `null` = checkpoint vecchio che non lo aveva.
+    const startCrowdRaw = Math.floor(Number(raw.startCrowd));
+    const startCrowd = raw.startCrowd != null && Number.isFinite(startCrowdRaw) && startCrowdRaw >= 1 ? startCrowdRaw : null;
+    const startRelics = Array.isArray(raw.startRelics)
+      ? raw.startRelics.filter((id) => typeof id === 'string')
+      : null;
+    // Stelle del tentativo vinto: servono a mostrare sulla schermata di
+    // vittoria dopo una ricarica lo stesso voto, non il massimo del livello.
+    const savedStars = Math.floor(Number(raw.stars));
+    const stars =
+      savedStars >= 1 ? Math.min(CONFIG.scoring.maxStars, savedStars) : 0;
     // `null` (salvataggio vecchio) resta `NaN`: con `Number()` diventerebbe 0,
     // cioè "non ho punti" invece di "non li so".
     const savedScore = raw.score == null ? NaN : Math.floor(Number(raw.score));
@@ -163,6 +250,9 @@ export function readRun() {
       score: Number.isFinite(savedScore) && savedScore >= 0 ? savedScore : scoreFloor(level, won),
       lost: readLosses(raw.lost),
       levelLost: readLosses(raw.levelLost),
+      startCrowd,
+      startRelics,
+      stars,
       won,
     };
   } catch {
@@ -198,9 +288,28 @@ export function writeRun({
   score = 0,
   lost = {},
   levelLost = {},
+  startCrowd = null,
+  startRelics = [],
+  stars = 0,
   won = false,
 }) {
-  const next = { level, crowd, relics, z, shield, slow, score, lost, levelLost, won };
+  const next = {
+    level,
+    crowd,
+    relics,
+    z,
+    shield,
+    slow,
+    score,
+    lost,
+    levelLost,
+    startCrowd: Number.isFinite(startCrowd) && startCrowd >= 1 ? Math.floor(startCrowd) : null,
+    startRelics: Array.isArray(startRelics)
+      ? startRelics.filter((id) => typeof id === 'string')
+      : [],
+    stars: Math.min(CONFIG.scoring.maxStars, Math.max(0, Math.floor(Number(stars)) || 0)),
+    won,
+  };
   const current = readRun();
   if (current && compareRuns(current, next) > 0) return;
   write(RUN_KEY, JSON.stringify(next));

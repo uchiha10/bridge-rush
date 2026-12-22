@@ -208,6 +208,11 @@ export const CONFIG = {
     // Traguardo: battere il boss di questo livello chiude la run, e il livello
     // vinto non manda al successivo. A 10 livelli la run dura circa 7 minuti.
     finalLevel: 10,
+    // Stelle di un livello vinto: 3 senza perdite, 2 se le perdite sono entro
+    // `twoStarLossShare` dei soldati visti nel livello (folla finale + persi),
+    // 1 altrimenti. Sono un voto, non cambiano il gioco.
+    maxStars: 3,
+    twoStarLossShare: 0.25,
   },
 
   /* ------------------------------------------------------------------ */
