@@ -1,7 +1,7 @@
 /**
  * biomes.js — Scelta del bioma in base al livello.
  *
- * Un bioma dura `CONFIG.biomes.every` livelli (5) e poi lascia il posto al
+ * Un bioma dura `CONFIG.biomes.every` livelli (4) e poi lascia il posto al
  * successivo; dopo l'ultimo si ricomincia. Cambiano solo palette, nebbia e
  * sagome laterali: il gioco e il layout del livello non dipendono dal bioma.
  */

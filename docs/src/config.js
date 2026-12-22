@@ -11,7 +11,7 @@
  */
 export const VERSION = 'v63';
 
-// Tema del bioma "Porto al neon" (livelli 1-5). È il primo elemento di
+// Tema del bioma "Porto al neon" (livelli 1-4). È il primo elemento di
 // `biomes.list`: gli altri biomi cambiano palette, nebbia e sagome laterali,
 // restando tutti di notte.
 const NIGHT_THEME = {
@@ -58,14 +58,14 @@ export const CONFIG = {
   },
 
   /* ------------------------------------------------------------------ */
-  /* Biomi: palette, nebbia e ostacoli laterali ogni 5 livelli           */
+  /* Biomi: palette, nebbia e ostacoli laterali ogni 4 livelli           */
   /* ------------------------------------------------------------------ */
   // Un solo tema notturno per tutta la run: cambia il colore della notte, non
   // l'ora del giorno. I biomi sono solo estetica (nessun effetto su layout,
   // difficoltà o numeri casuali del livello) e ruotano ogni `every` livelli.
   // Il primo bioma usa il tema di sempre: il livello 1 resta identico.
   biomes: {
-    every: 5,
+    every: 4,
     list: [
       {
         id: 'porto',

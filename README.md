@@ -28,8 +28,8 @@ se il centro è ancora dentro `explosiveRadius`; si può abbattere prima dello
 scoppio (un colpo, `explosiveHits`) e chi esce dal cerchio non perde nulla.
 Il livello 1 resta senza esplosivi.
 
-Ogni 5 livelli cambia il bioma, sempre di notte: livelli 1-5 «Porto al neon»
-(il tema di sempre, livello 1 compreso), 6-10 «Scogliera verde», 11-15
+Ogni 4 livelli cambia il bioma, sempre di notte: livelli 1-4 «Porto al neon»
+(il tema di sempre, livello 1 compreso), 5-8 «Scogliera verde», 9-12
 «Cratere di rame», poi si ricomincia. Cambiano palette del cielo, acqua, ponte
 e neon, fitta della nebbia e sagome laterali (citta` lontana, scogli, guglie);
 layout, ostacoli, numeri e difficolta` non dipendono dal bioma.

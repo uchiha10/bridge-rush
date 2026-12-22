@@ -766,7 +766,7 @@ export class Game {
   /* ------------------------------------------------------------------ */
 
   createLevel(number) {
-    // Il bioma cambia ogni 5 livelli: palette, nebbia e sagome laterali.
+    // Il bioma cambia ogni 4 livelli: palette, nebbia e sagome laterali.
     this.world?.setBiome(biomeForLevel(number));
     if (this.level) this.level.dispose();
 

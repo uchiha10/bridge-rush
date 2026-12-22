@@ -1,5 +1,5 @@
 /**
- * biomes.test.js — Biomi: un tema notturno ogni 5 livelli.
+ * biomes.test.js — Biomi: un tema notturno ogni 4 livelli.
  *
  * Il livello 1 deve restare sul tema di sempre; oltre, palette, nebbia e
  * sagome laterali cambiano senza toccare il layout del livello.
@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 import { CONFIG } from '../docs/src/config.js';
 import { biomeForLevel, biomeIndexForLevel, themeForLevel } from '../docs/src/biomes.js';
 
-describe('Biomi: un tema notturno ogni 5 livelli', () => {
+describe('Biomi: un tema notturno ogni 4 livelli', () => {
   test('il livello 1 resta sul tema di sempre', () => {
     expect(biomeForLevel(1).id).toBe('porto');
     expect(themeForLevel(1)).toBe(CONFIG.biomes.list[0].theme);
@@ -16,14 +16,23 @@ describe('Biomi: un tema notturno ogni 5 livelli', () => {
     expect(themeForLevel(1).fogFar).toBe(210);
   });
 
-  test('cambiano ogni 5 livelli e poi ricominciano', () => {
-    for (const level of [1, 2, 3, 4, 5]) expect(biomeIndexForLevel(level)).toBe(0);
-    for (const level of [6, 7, 8, 9, 10]) expect(biomeIndexForLevel(level)).toBe(1);
-    for (const level of [11, 12, 13, 14, 15]) expect(biomeIndexForLevel(level)).toBe(2);
-    for (const level of [16, 17, 20]) expect(biomeIndexForLevel(level)).toBe(0);
-    expect(biomeIndexForLevel(21)).toBe(1);
+  test('cambiano ogni 4 livelli e poi ricominciano', () => {
+    for (const level of [1, 2, 3, 4]) expect(biomeIndexForLevel(level)).toBe(0);
+    for (const level of [5, 6, 7, 8]) expect(biomeIndexForLevel(level)).toBe(1);
+    for (const level of [9, 10, 11, 12]) expect(biomeIndexForLevel(level)).toBe(2);
+    for (const level of [13, 14, 16]) expect(biomeIndexForLevel(level)).toBe(0);
+    for (const level of [17, 20]) expect(biomeIndexForLevel(level)).toBe(1);
+    expect(biomeIndexForLevel(21)).toBe(2);
     expect(biomeIndexForLevel(0)).toBe(0);
     expect(biomeIndexForLevel(Number.NaN)).toBe(0);
+  });
+
+  test('nella run normale si vedono tutti i biomi', () => {
+    const seen = new Set();
+    for (let level = 1; level <= CONFIG.scoring.finalLevel; level += 1) {
+      seen.add(biomeForLevel(level).id);
+    }
+    expect(seen.size).toBe(CONFIG.biomes.list.length);
   });
 
   test('ogni palette e` completa, notturna e diversa dalle altre', () => {
